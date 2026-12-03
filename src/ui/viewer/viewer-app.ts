@@ -115,6 +115,10 @@ class ViewerApp extends HTMLElement {
     bar.addEventListener('sticky-change', (e) => this.input.stickyChange((e as CustomEvent<number[]>).detail));
     bar.addEventListener('key-tap', (e) => this.input.keyTap((e as CustomEvent<number>).detail));
     this.querySelector('ra-state-banner')!.addEventListener('banner-action', () => this.onBannerAction());
+    this.sheet.addEventListener('sheet-push-request', () => {
+      void (navigator.clipboard?.readText().catch(() => '') ?? Promise.resolve(''))
+        .then((text) => this.sheet.open('push', text));
+    });
     this.sheet.addEventListener('sheet-send', (e) => {
       const { mode, text } = (e as CustomEvent<{ mode: string; text: string }>).detail;
       if (mode === 'text') {

@@ -34,7 +34,7 @@ class TextSheet extends HTMLElement {
         <div class="row" style="display:flex;gap:8px;flex-wrap:wrap">
           ${mode === 'text' ? '<button class="primary" data-act="send">发送到桌面</button>' : ''}
           ${mode === 'push' ? '<button class="primary" data-act="send">推送</button>' : ''}
-          ${mode === 'pull' ? '<button class="primary" data-act="copy">复制到本机</button>' : ''}
+          ${mode === 'pull' ? '<button class="primary" data-act="copy">复制到本机</button><button data-act="topush">推送本机文本到桌面</button>' : ''}
           <button data-act="close">关闭</button>
         </div>
       </div>`;
@@ -49,6 +49,9 @@ class TextSheet extends HTMLElement {
     });
     this.querySelector('[data-act="copy"]')?.addEventListener('click', () => {
       void navigator.clipboard?.writeText(area.value);
+    });
+    this.querySelector('[data-act="topush"]')?.addEventListener('click', () => {
+      emit(this, 'sheet-push-request', null);
     });
   }
 }

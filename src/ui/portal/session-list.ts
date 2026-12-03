@@ -46,6 +46,8 @@ class SessionList extends HTMLElement {
   }
 
   private render(): void {
+    // Probe refreshes re-render the list; never steal an in-progress search.
+    const hadFocus = this.querySelector('[data-role="search"]') === document.activeElement;
     const filtered = this.filtered();
     const info = this.pageInfo;
     const pageRows = filtered.slice((this.page - 1) * PAGE_SIZE, this.page * PAGE_SIZE);
@@ -70,6 +72,10 @@ class SessionList extends HTMLElement {
           </button>`).join('')}
       </div>`;
     const search = this.querySelector<HTMLInputElement>('[data-role="search"]')!;
+    if (hadFocus) {
+      search.focus();
+      search.setSelectionRange(search.value.length, search.value.length);
+    }
     search.addEventListener('input', () => {
       this.query = search.value;
       this.page = 1;
