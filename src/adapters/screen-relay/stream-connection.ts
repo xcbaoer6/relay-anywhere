@@ -21,7 +21,6 @@ export function openStreamConnection(
   const socket = new WebSocket(wsBase(engineUrl) + PATHS[mode], ['nsl1', `bearer.${token}`]);
   socket.binaryType = 'arraybuffer';
   let generation = 0;
-  let sequence = 0;
   let closed = false;
 
   socket.addEventListener('open', () => events.onOpen());
@@ -70,9 +69,11 @@ export function openStreamConnection(
       if (generation === 0) {
         throw new TransportError('protocol', 'Stream generation unknown: no frame received yet');
       }
+      // Stream input messages must carry sequence 0 (M1 addendum, verified
+      // against the real engine): nonzero sequences are silently dropped.
+      // This differs from /control, where sequence is a request id.
       for (let offset = 0; offset + 16 <= batch.byteLength; offset += 16) {
-        sequence += 1;
-        socket.send(encodeMessage(MessageType.Input, generation, sequence, batch.subarray(offset, offset + 16)));
+        socket.send(encodeMessage(MessageType.Input, generation, 0, batch.subarray(offset, offset + 16)));
       }
     },
     close() {
