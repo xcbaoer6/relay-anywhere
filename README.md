@@ -16,7 +16,11 @@ browser entry point, no per-platform client apps.
 
 ## Status
 
-**v0.1.0 is released** — the first public release. It delivers the verified
+**v0.1.1 is released** — a documentation-only update. New in this version:
+a full Chinese edition of this README (`README.zh-CN.md`, with a language
+switcher at the top of both files), and a "Legal Notice and Terms of Use"
+section in both editions. No code changed — features, behaviour and known
+limitations are identical to v0.1.0. It delivers the verified
 end-to-end path:
 
 1. A screen-relay session running on a host desktop.
@@ -26,7 +30,7 @@ end-to-end path:
 
 The full path was exercised against a real screen-relay engine through a
 public tunnel address for the release; see the
-[v0.1.0 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.1.0)
+[v0.1.1 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.1.1)
 for what is included and the known limitations, stated plainly. Further
 platform work is tracked in the repository issues as it is scoped.
 
