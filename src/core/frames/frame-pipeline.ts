@@ -1,23 +1,12 @@
-// Frame pipeline: the path a frame travels from wire message to decoder.
-// Responsibilities: generation tracking, decoder (re)configuration from the
-// keyframe's SPS, dropping deltas that arrive before a keyframe, ACK
-// accounting (delegated to the transport callback), and counters.
-// Ordering/flow-control policy: frames are ACKed in arrival order; the
-// engine's own window bounds in-flight frames, so receipt-ACK is correct.
-import type { FrameMessage, CursorMessage } from '../protocol/nsl1.js';
-import { codecStringFromKeyframe } from '../protocol/h264.js';
 import type { FrameDecoder } from '../../ports/frame-decoder.js';
+import type { CursorMessage, FrameMessage } from '../protocol/nsl1.js';
+import { codecStringFromKeyframe } from '../protocol/h264.js';
 
-export interface PipelineStats {
-  received: number;
-  decoded: number;
-  presented: number;
-  droppedNoKeyframe: number;
-  droppedStaleGeneration: number;
-  generationChanges: number;
-  lastFrameAtMs: number;
-  width: number;
-  height: number;
+interface PendingFrame {
+  generation: number;
+  sequence: number;
+  receivedAt: number;
+  done: boolean;
 }
 
 export class FramePipeline {
@@ -25,63 +14,114 @@ export class FramePipeline {
   private configured = false;
   private width = 0;
   private height = 0;
-  readonly stats: PipelineStats = {
-    received: 0, decoded: 0, presented: 0, droppedNoKeyframe: 0,
-    droppedStaleGeneration: 0, generationChanges: 0, lastFrameAtMs: 0, width: 0, height: 0,
-  };
+  private timestamp = 0;
+  private readonly pending = new Map<number, PendingFrame>();
+
+  readonly stats = { presented: 0, width: 0, height: 0 };
 
   constructor(
     private readonly decoder: FrameDecoder,
-    private readonly now: () => number = () => performance.now(),
+    private readonly acknowledge: (
+      generation: number,
+      sequence: number,
+      waitMicros: number,
+    ) => void,
+    private readonly onPresent: () => void,
   ) {
-    decoder.setPresentListener(() => { this.stats.presented += 1; });
+    decoder.setListeners(
+      (timestamp, presented) => {
+        if (this.settle(timestamp) && presented) {
+          this.stats.presented += 1;
+          this.onPresent();
+        }
+      },
+      () => this.discardDecoderState(),
+    );
   }
 
-  /** Handle one frame message. Returns true when an ACK should be sent for it. */
-  handleFrame(frame: FrameMessage): boolean {
-    this.stats.received += 1;
-    this.stats.lastFrameAtMs = this.now();
+  handleFrame(frame: FrameMessage): void {
     if (frame.generation < this.generation) {
-      this.stats.droppedStaleGeneration += 1;
-      return true; // still ACK: keeps the engine's window moving
+      this.acknowledge(frame.generation, frame.sequence, 0);
+      return;
     }
-    if (frame.generation !== this.generation) {
+    if (
+      frame.generation !== this.generation ||
+      frame.width !== this.width ||
+      frame.height !== this.height
+    ) {
+      this.discardDecoderState();
       this.generation = frame.generation;
-      this.configured = false;
-      this.stats.generationChanges += 1;
-      this.decoder.reset();
-    }
-    if (frame.width !== this.width || frame.height !== this.height) {
       this.width = frame.width;
       this.height = frame.height;
       this.stats.width = frame.width;
       this.stats.height = frame.height;
-      this.configured = false; // resolution change: reconfigure on next keyframe
     }
-    if (!this.configured) {
-      if (!frame.keyframe) {
-        this.stats.droppedNoKeyframe += 1;
-        return true;
+    const timestamp = ++this.timestamp;
+    this.pending.set(timestamp, {
+      generation: frame.generation,
+      sequence: frame.sequence,
+      receivedAt: performance.now(),
+      done: false,
+    });
+    if (!this.configured && !frame.keyframe) {
+      this.settle(timestamp);
+      return;
+    }
+    try {
+      if (!this.configured) {
+        this.decoder.configure(codecStringFromKeyframe(frame.data), frame.width, frame.height);
+        this.configured = true;
       }
-      this.decoder.configure(codecStringFromKeyframe(frame.data), frame.width, frame.height);
-      this.configured = true;
+      if (!this.decoder.decode(frame.data, frame.keyframe, timestamp)) this.discardDecoderState();
+    } catch {
+      this.discardDecoderState();
     }
-    this.decoder.decode(frame.data, frame.keyframe, frame.timestamp);
-    this.stats.decoded += 1;
-    return true;
   }
 
   handleCursor(cursor: CursorMessage, apply: (cursor: CursorMessage) => void): void {
     if (cursor.generation === this.generation || this.generation === 0) apply(cursor);
   }
 
-  /** Current stream generation (0 before the first frame). */
-  get currentGeneration(): number {
-    return this.generation;
+  reset(): void {
+    this.pending.clear();
+    this.generation = 0;
+    this.configured = false;
+    this.decoder.reset();
+  }
+
+  clear(): void {
+    this.decoder.clear();
   }
 
   close(): void {
-    this.decoder.setPresentListener(null);
+    this.pending.clear();
     this.decoder.close();
+  }
+
+  private discardDecoderState(): void {
+    this.configured = false;
+    this.decoder.reset();
+    for (const frame of this.pending.values()) frame.done = true;
+    this.flushAcks();
+  }
+
+  private settle(timestamp: number): boolean {
+    const frame = this.pending.get(timestamp);
+    if (!frame) return false;
+    frame.done = true;
+    this.flushAcks();
+    return true;
+  }
+
+  private flushAcks(): void {
+    for (const [timestamp, frame] of this.pending) {
+      if (!frame.done) break;
+      this.pending.delete(timestamp);
+      this.acknowledge(
+        frame.generation,
+        frame.sequence,
+        (performance.now() - frame.receivedAt) * 1000,
+      );
+    }
   }
 }

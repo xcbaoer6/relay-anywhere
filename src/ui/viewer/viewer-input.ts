@@ -1,8 +1,7 @@
 // Viewer input controller: gestures -> InputMapper -> batched stream writes.
 // Flush policy (latency budget): discrete gestures flush on a microtask
-// (same-frame merge, sub-millisecond), pointer moves ride the rAF loop.
+// after discrete events; pointer moves flush on the next frame or after a short deadline.
 import { InputMapper } from '../../core/input/input-mapper.js';
-import { TrackpadController } from '../../core/input/trackpad.js';
 import { HID_KEYS } from '../../core/protocol/hid-keys.js';
 import { encodeInputBatch, textToEvents } from '../../core/protocol/input-records.js';
 import type { StreamHandle } from '../../ports/host-transport.js';
@@ -15,10 +14,10 @@ export interface InputHost {
 
 export class ViewerInputController {
   private mapper = new InputMapper();
-  private trackpad = new TrackpadController(this.mapper);
   private stickyHeld = new Set<number>();
   private flushQueued = false;
-  mouseMode: 'direct' | 'trackpad' = 'direct';
+  private frameRequest = 0;
+  private flushDeadline = 0;
 
   constructor(private readonly host: InputHost) {}
 
@@ -27,30 +26,31 @@ export class ViewerInputController {
     switch (gesture.kind) {
       case 'keydown': {
         const code = gesture.code ? HID_KEYS[gesture.code] : undefined;
-        if (code !== undefined) { this.mapper.keyDown(code); this.scheduleFlush(true); }
+        if (code !== undefined) {
+          this.mapper.keyDown(code);
+          this.scheduleFlush(true);
+        }
         break;
       }
       case 'keyup': {
         const code = gesture.code ? HID_KEYS[gesture.code] : undefined;
-        if (code !== undefined) { this.mapper.keyUp(code); this.scheduleFlush(true); }
+        if (code !== undefined) {
+          this.mapper.keyUp(code);
+          this.scheduleFlush(true);
+        }
         break;
       }
       case 'move':
-        if (this.mouseMode === 'direct') this.mapper.pointerMove(gesture.x!, gesture.y!);
-        else this.trackpad.move(gesture.x!, gesture.y!);
+        this.mapper.pointerMove(gesture.x!, gesture.y!);
         this.scheduleFlush(false);
         break;
       case 'down':
-        if (this.mouseMode === 'direct') {
-          this.mapper.pointerMove(gesture.x!, gesture.y!);
-          this.mapper.buttonDown(gesture.button!, gesture.x!, gesture.y!);
-        } else this.trackpad.down(gesture.x!, gesture.y!);
+        this.mapper.pointerMove(gesture.x!, gesture.y!);
+        this.mapper.buttonDown(gesture.button!, gesture.x!, gesture.y!);
         this.scheduleFlush(true);
         break;
       case 'up':
-        if (this.mouseMode === 'direct') {
-          this.mapper.buttonUp(gesture.button!, gesture.x!, gesture.y!);
-        } else this.trackpad.up(gesture.button!);
+        this.mapper.buttonUp(gesture.button!, gesture.x!, gesture.y!);
         this.scheduleFlush(true);
         break;
       case 'wheel':
@@ -60,13 +60,18 @@ export class ViewerInputController {
     }
   }
 
-  keyTap(code: number): void {
-    this.mapper.keyDown(code);
-    this.mapper.keyUp(code);
+  chord(codes: number[]): void {
+    if (!this.host.isHolding()) return;
+    for (const code of codes) this.mapper.keyDown(code);
+    for (let index = codes.length - 1; index >= 0; index -= 1) {
+      const code = codes[index]!;
+      if (!this.stickyHeld.has(code)) this.mapper.keyUp(code);
+    }
     this.scheduleFlush(true);
   }
 
   stickyChange(codes: number[]): void {
+    if (!this.host.isHolding()) return;
     const next = new Set(codes);
     for (const code of next) if (!this.stickyHeld.has(code)) this.mapper.keyDown(code);
     for (const code of this.stickyHeld) if (!next.has(code)) this.mapper.keyUp(code);
@@ -75,16 +80,34 @@ export class ViewerInputController {
   }
 
   sendText(text: string): void {
+    if (!this.host.isHolding()) return;
     this.mapper.enqueue(textToEvents(text));
     this.scheduleFlush(true);
   }
 
   releaseAll(): void {
-    this.mapper.releaseAll();
-    this.flush();
+    const hadInput = this.mapper.hasPressedState;
+    this.reset();
+    if (hadInput && this.host.isHolding()) {
+      this.mapper.releaseAll();
+      this.flush();
+    }
   }
 
-  private scheduleFlush(discrete: boolean): void {
+  reset(): void {
+    this.mapper.reset();
+    this.stickyHeld.clear();
+    this.cancelScheduledFrame();
+  }
+
+  private cancelScheduledFrame(): void {
+    cancelAnimationFrame(this.frameRequest);
+    clearTimeout(this.flushDeadline);
+    this.frameRequest = 0;
+    this.flushDeadline = 0;
+  }
+
+  private scheduleFlush(discrete: boolean, paced = false): void {
     if (discrete) {
       if (!this.flushQueued) {
         this.flushQueued = true;
@@ -93,12 +116,18 @@ export class ViewerInputController {
           this.flush();
         });
       }
-    } else {
-      requestAnimationFrame(() => this.flush());
+    } else if (!this.frameRequest) {
+      const flush = () => {
+        this.cancelScheduledFrame();
+        this.flush();
+      };
+      this.frameRequest = requestAnimationFrame(flush);
+      if (!paced) this.flushDeadline = window.setTimeout(flush, 1);
     }
   }
 
   private flush(): void {
+    this.cancelScheduledFrame();
     const stream = this.host.getStream();
     if (!this.host.isHolding() || !stream || this.mapper.pendingCount === 0) return;
     const events = this.mapper.flush();
@@ -106,7 +135,9 @@ export class ViewerInputController {
     try {
       stream.sendInputBatch(encodeInputBatch(events));
     } catch {
-      // Stream hiccup: the session machine's close handling drives recovery.
+      this.reset();
+      return;
     }
+    if (this.mapper.pendingCount) this.scheduleFlush(false, true);
   }
 }

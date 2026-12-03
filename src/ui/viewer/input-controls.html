@@ -1,0 +1,171 @@
+<!-- ===== 控制条：PC 悬浮 dock（可收起） ===== -->
+<div
+  class="control-bar control-bar--pc"
+  id="dock"
+  data-component="control-bar"
+  role="toolbar"
+  aria-label="快捷键"
+>
+  <button
+    type="button"
+    class="key key--round"
+    data-toggle-dock
+    data-tip="收起 / 展开快捷键"
+    data-tip-pos="top"
+    aria-label="收起快捷键"
+  >
+    <svg class="i"><use href="#i-kbd" /></svg>
+  </button>
+  <span class="control-bar__sep"></span>
+  <div class="control-bar__keys">
+    <button type="button" class="key" data-key="Escape">Esc</button>
+    <button type="button" class="key" data-key="Tab">Tab</button>
+    <button
+      type="button"
+      class="key"
+      data-key="ControlLeft AltLeft Delete"
+      data-tip="Ctrl+Alt+Del"
+      data-tip-pos="top"
+    >
+      C+A+Del
+    </button>
+    <button type="button" class="key" data-key="AltLeft Tab">Alt+Tab</button>
+    <button type="button" class="key" data-key="MetaLeft">Win</button>
+    <button type="button" class="key" data-key="ControlLeft KeyC">Ctrl+C</button>
+    <button type="button" class="key" data-key="ControlLeft KeyV">Ctrl+V</button>
+  </div>
+</div>
+
+<!-- ===== 控制条：手机（tab 切换 修饰键 / 方向键） ===== -->
+<div
+  class="control-bar control-bar--mobile"
+  data-component="control-bar"
+  role="toolbar"
+  aria-label="按键"
+>
+  <div class="control-bar__row">
+    <button type="button" class="key key--text" data-open-text aria-label="输入文字">
+      <svg class="i"><use href="#i-type" /></svg><span class="lbl">打字</span>
+    </button>
+    <div class="keyset" id="ks-mod">
+      <button type="button" class="key key--mod" data-mod="ControlLeft" aria-pressed="false">
+        Ctrl
+      </button>
+      <button type="button" class="key key--mod" data-mod="AltLeft" aria-pressed="false">
+        Alt
+      </button>
+      <button type="button" class="key key--mod" data-mod="ShiftLeft" aria-pressed="false">
+        Shift
+      </button>
+      <button type="button" class="key key--mod" data-mod="MetaLeft" aria-pressed="false">
+        Win
+      </button>
+    </div>
+    <div class="keyset" id="ks-nav" hidden>
+      <button type="button" class="key" data-key="Escape">Esc</button>
+      <button type="button" class="key" data-key="Tab">Tab</button>
+      <button type="button" class="key" data-key="ArrowLeft" aria-label="左">
+        <svg class="i"><use href="#i-left" /></svg>
+      </button>
+      <button type="button" class="key" data-key="ArrowUp" aria-label="上">
+        <svg class="i"><use href="#i-up" /></svg>
+      </button>
+      <button type="button" class="key" data-key="ArrowDown" aria-label="下">
+        <svg class="i"><use href="#i-down" /></svg>
+      </button>
+      <button type="button" class="key" data-key="ArrowRight" aria-label="右">
+        <svg class="i"><use href="#i-right" /></svg>
+      </button>
+    </div>
+    <div class="seg mtab" role="tablist" aria-label="按键组">
+      <button
+        type="button"
+        class="tab"
+        role="tab"
+        aria-selected="true"
+        data-ks="ks-mod"
+        aria-label="修饰键"
+      >
+        <svg class="i"><use href="#i-cmd" /></svg>
+      </button>
+      <button
+        type="button"
+        class="tab"
+        role="tab"
+        aria-selected="false"
+        data-ks="ks-nav"
+        aria-label="方向键"
+      >
+        <svg class="i"><use href="#i-move" /></svg>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 文本输入面板（仅手机） ===== -->
+<section
+  inert
+  class="text-input-panel"
+  id="textPanel"
+  data-component="text-input-panel"
+  aria-label="输入文字"
+>
+  <div class="text-input-panel__head">
+    <svg class="bunny"><use href="#bunny" /></svg><span>写好整段，一次发过去</span
+    ><button type="button" class="ibtn ibtn--xs" data-close-panels aria-label="关闭">
+      <svg class="i"><use href="#i-x" /></svg>
+    </button>
+  </div>
+  <textarea
+    class="textarea"
+    rows="3"
+    maxlength="8192"
+    placeholder="输入要打到远程桌面的文字"
+  ></textarea>
+  <span class="meta" data-text-feedback role="alert" hidden></span>
+  <button type="button" class="btn btn--primary" data-view-action="send-text" aria-label="发送">
+    <svg class="i"><use href="#i-send" /></svg><span class="lbl">发送</span>
+  </button>
+</section>
+
+<!-- ===== 剪贴板：悬浮卡 + tab ===== -->
+<aside
+  inert
+  class="clipboard-panel"
+  id="clipPanel"
+  data-component="clipboard-panel"
+  aria-label="剪贴板"
+>
+  <div class="clipboard-panel__head">
+    <div class="seg" role="tablist">
+      <button type="button" class="tab" role="tab" aria-selected="true" aria-controls="cp-pull">
+        <svg class="i" style="width: 13px; height: 13px"><use href="#i-download" /></svg>远程剪贴板
+      </button>
+      <button type="button" class="tab" role="tab" aria-selected="false" aria-controls="cp-push">
+        <svg class="i" style="width: 13px; height: 13px"><use href="#i-upload" /></svg>发到远程
+      </button>
+    </div>
+    <button type="button" class="ibtn ibtn--xs" data-close-panels aria-label="关闭">
+      <svg class="i"><use href="#i-x" /></svg>
+    </button>
+  </div>
+  <div role="tabpanel" id="cp-pull">
+    <textarea class="textarea" readonly></textarea>
+    <div class="row">
+      <span class="meta" data-clipboard-feedback role="status"></span
+      ><button type="button" class="btn btn--sm" data-view-action="pull">
+        <svg class="i"><use href="#i-download" /></svg>拉取
+      </button>
+    </div>
+  </div>
+  <div role="tabpanel" id="cp-push" hidden>
+    <textarea class="textarea" placeholder="粘贴要放进远程剪贴板的文字"></textarea>
+    <div class="row">
+      <span class="meta" data-when="view taken">接管后才能推送</span
+      ><span class="meta" data-push-feedback role="status"></span
+      ><button type="button" class="btn btn--primary btn--sm" data-push>
+        <svg class="i"><use href="#i-send" /></svg>推送
+      </button>
+    </div>
+  </div>
+</aside>

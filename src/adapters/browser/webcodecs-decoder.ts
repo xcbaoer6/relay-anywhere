@@ -1,88 +1,93 @@
-// WebCodecs FrameDecoder: H.264 access units -> canvas, via VideoDecoder.
-// Backpressure policy: if the decoder queue grows past 4, delta frames are
-// dropped (counted) instead of letting latency accumulate; keyframes and the
-// pipeline's resync path recover the picture.
 import type { FrameDecoder } from '../../ports/frame-decoder.js';
 
 const MAX_DECODE_QUEUE = 4;
 
 export class WebCodecsDecoder implements FrameDecoder {
   private decoder: VideoDecoder | null = null;
-  private ctx: CanvasRenderingContext2D;
-  private presentListener: ((presentedAtMs: number) => void) | null = null;
-  private generation = 0;
-  droppedForLatency = 0;
-  onError: ((error: DOMException) => void) | null = null;
+  private readonly context: CanvasRenderingContext2D;
+  private pending: VideoFrame | null = null;
+  private animation = 0;
+  private settled: (timestamp: number, presented: boolean) => void = () => {};
+  private onError: () => void = () => {};
 
   constructor(private readonly canvas: HTMLCanvasElement) {
-    const ctx = canvas.getContext('2d', { alpha: false });
-    if (!ctx) throw new Error('Canvas 2D context unavailable');
-    this.ctx = ctx;
+    const context = canvas.getContext('2d', { alpha: false });
+    if (!context) throw new Error('Canvas 2D context unavailable');
+    this.context = context;
   }
 
   static supported(): boolean {
     return typeof VideoDecoder !== 'undefined' && typeof EncodedVideoChunk !== 'undefined';
   }
 
-  configure(codec: string, width: number, height: number): void {
-    this.generation += 1;
-    this.closeDecoder();
-    this.canvas.width = width;
-    this.canvas.height = height;
-    const generation = this.generation;
-    this.decoder = new VideoDecoder({
-      output: (frame) => {
-        if (generation === this.generation) {
-          this.ctx.drawImage(frame, 0, 0, width, height);
-          this.presentListener?.(performance.now());
-        }
-        frame.close();
-      },
-      error: (error) => {
-        if (generation === this.generation) this.onError?.(error);
-      },
-    });
-    this.decoder.configure({ codec, optimizeForLatency: true });
+  setListeners(settled: (timestamp: number, presented: boolean) => void, error: () => void): void {
+    this.settled = settled;
+    this.onError = error;
   }
 
-  decode(data: Uint8Array, keyframe: boolean, timestampMicros: number): void {
+  configure(codec: string, width: number, height: number): void {
+    this.reset();
+    if (this.canvas.width !== width) this.canvas.width = width;
+    if (this.canvas.height !== height) this.canvas.height = height;
+    this.canvas.style.setProperty('--frame-aspect', String(width / height));
+    const decoder = new VideoDecoder({
+      output: (frame) => {
+        if (this.decoder !== decoder) frame.close();
+        else this.enqueue(frame);
+      },
+      error: () => {
+        if (this.decoder === decoder) this.onError();
+      },
+    });
+    this.decoder = decoder;
+    decoder.configure({ codec, optimizeForLatency: true });
+  }
+
+  decode(data: Uint8Array, keyframe: boolean, timestamp: number): boolean {
     const decoder = this.decoder;
-    if (!decoder || decoder.state !== 'configured') return;
-    if (!keyframe && decoder.decodeQueueSize > MAX_DECODE_QUEUE) {
-      this.droppedForLatency += 1;
-      return;
-    }
-    try {
-      decoder.decode(new EncodedVideoChunk({
-        type: keyframe ? 'key' : 'delta',
-        timestamp: timestampMicros,
-        data: data as BufferSource,
-      }));
-    } catch {
-      // A malformed unit must not kill the stream; the next keyframe resyncs.
-      this.droppedForLatency += 1;
-    }
+    if (decoder?.state !== 'configured' || decoder.decodeQueueSize >= MAX_DECODE_QUEUE)
+      return false;
+    decoder.decode(new EncodedVideoChunk({ type: keyframe ? 'key' : 'delta', timestamp, data }));
+    return true;
   }
 
   reset(): void {
-    this.generation += 1;
-    this.closeDecoder();
+    if (this.animation) cancelAnimationFrame(this.animation);
+    this.animation = 0;
+    this.pending?.close();
+    this.pending = null;
+    if (this.decoder && this.decoder.state !== 'closed') this.decoder.close();
+    this.decoder = null;
+  }
+
+  clear(): void {
+    this.context.clearRect(0, 0, this.canvas.width, this.canvas.height);
   }
 
   close(): void {
-    this.generation += 1;
-    this.closeDecoder();
-    this.presentListener = null;
+    this.reset();
   }
 
-  setPresentListener(listener: ((presentedAtMs: number) => void) | null): void {
-    this.presentListener = listener;
-  }
-
-  private closeDecoder(): void {
-    if (this.decoder && this.decoder.state !== 'closed') {
-      try { this.decoder.close(); } catch { /* already closed */ }
+  private enqueue(frame: VideoFrame): void {
+    if (this.pending) {
+      const timestamp = this.pending.timestamp;
+      this.pending.close();
+      this.settled(timestamp, false);
     }
-    this.decoder = null;
+    this.pending = frame;
+    if (!this.animation) this.animation = requestAnimationFrame(() => this.present());
+  }
+
+  private present(): void {
+    this.animation = 0;
+    const frame = this.pending;
+    this.pending = null;
+    if (!frame) return;
+    try {
+      this.context.drawImage(frame, 0, 0, this.canvas.width, this.canvas.height);
+      this.settled(frame.timestamp, true);
+    } finally {
+      frame.close();
+    }
   }
 }

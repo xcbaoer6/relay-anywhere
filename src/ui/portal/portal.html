@@ -1,0 +1,229 @@
+<div class="device" id="device">
+  <div class="app" id="app" data-state="data">
+    <!-- ===== 健康条 ===== -->
+    <header class="health-bar" data-component="health-bar">
+      <div class="health-bar__brand">
+        <svg class="bunny"><use href="#bunny" /></svg><span>relay-anywhere</span>
+      </div>
+      <div class="stats" data-frame="data loading">
+        <span class="stat" data-tip="会话总数" data-tip-pos="bottom"
+          ><span class="dot"></span><b class="num">0</b><span class="lbl">个会话</span></span
+        >
+        <span class="stat" data-tip="引擎可达" data-tip-pos="bottom"
+          ><span class="dot dot--ok"></span><b class="num">0</b><span class="lbl">可达</span></span
+        >
+        <button
+          type="button"
+          class="stat stat--alert"
+          popovertarget="attPop"
+          data-anchor
+          data-frame="data"
+        >
+          <span class="dot"></span><b class="num">0</b>需处理
+        </button>
+      </div>
+      <div class="stats" data-frame="empty">
+        <span class="stat"
+          ><span class="dot"></span><b class="num">0</b><span class="lbl">个会话</span></span
+        >
+        <span class="stat"
+          ><span class="dot dot--ok"></span><b class="num">0</b><span class="lbl">可达</span></span
+        >
+        <span class="stat"
+          ><span class="dot dot--off"></span><b class="num">0</b
+          ><span class="lbl">需处理</span></span
+        >
+      </div>
+      <button
+        type="button"
+        class="ibtn"
+        data-toggle-theme
+        data-tip="切换主题"
+        data-tip-pos="bottom"
+        aria-label="切换主题"
+      >
+        <svg class="i"><use href="#i-moon" /></svg>
+      </button>
+    </header>
+
+    <!-- 需处理：悬浮卡 -->
+    <section
+      class="attention-zone"
+      id="attPop"
+      popover
+      data-component="attention-zone"
+      aria-label="需处理"
+    >
+      <div class="attention-zone__head">
+        <svg class="bunny"><use href="#bunny-worry" /></svg><span data-attention-title></span>
+      </div>
+      <ul class="attention-zone__list"></ul>
+    </section>
+
+    <div class="layout">
+      <!-- ===== 左：列表 ===== -->
+      <main class="master" aria-label="会话">
+        <div class="list-toolbar" data-component="list-toolbar" data-frame="data loading">
+          <div class="list-toolbar__row">
+            <label class="search"
+              ><span class="sr">搜索</span><svg class="i"><use href="#i-search" /></svg
+              ><input class="input" type="search" placeholder="搜名称 / 地址"
+            /></label>
+            <button
+              type="button"
+              class="ibtn ibtn--accent btn-add"
+              data-open-add
+              data-tip="添加会话"
+              aria-label="添加会话"
+            >
+              <svg class="i"><use href="#i-plus" /></svg>
+            </button>
+          </div>
+          <div class="seg" role="group" aria-label="状态筛选">
+            <button type="button" class="tab" data-filter="all" aria-pressed="true">
+              全部<span class="tab__n">0</span>
+            </button>
+            <button type="button" class="tab" data-filter="reachable" aria-pressed="false">
+              <span class="dot dot--ok"></span>可达<span class="tab__n">0</span>
+            </button>
+            <button type="button" class="tab" data-filter="busy" aria-pressed="false">
+              <span class="dot dot--warn"></span>占用<span class="tab__n">0</span>
+            </button>
+            <button type="button" class="tab" data-filter="offline" aria-pressed="false">
+              <span class="dot dot--bad"></span>不可达<span class="tab__n">0</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="master__scroll">
+          <ul
+            class="session-list"
+            data-component="session-list"
+            data-frame="data"
+            role="listbox"
+            aria-label="会话列表"
+          ></ul>
+
+          <ul class="session-list" data-frame="loading" aria-busy="true" aria-label="加载中">
+            <li class="sk-card">
+              <span class="sk" style="width: 72px; aspect-ratio: 16/9"></span
+              ><span style="flex: 1"
+                ><span class="sk" style="width: 55%; height: 12px; margin: 4px 0 8px"></span
+                ><span class="sk" style="width: 80%; height: 9px"></span
+              ></span>
+            </li>
+            <li class="sk-card">
+              <span class="sk" style="width: 72px; aspect-ratio: 16/9"></span
+              ><span style="flex: 1"
+                ><span class="sk" style="width: 45%; height: 12px; margin: 4px 0 8px"></span
+                ><span class="sk" style="width: 70%; height: 9px"></span
+              ></span>
+            </li>
+            <li class="sk-card">
+              <span class="sk" style="width: 72px; aspect-ratio: 16/9"></span
+              ><span style="flex: 1"
+                ><span class="sk" style="width: 60%; height: 12px; margin: 4px 0 8px"></span
+                ><span class="sk" style="width: 75%; height: 9px"></span
+              ></span>
+            </li>
+          </ul>
+
+          <div class="empty-state" data-no-results hidden><p>找不到符合条件的会话</p></div>
+          <div class="empty-state" data-frame="empty">
+            <svg class="bunny bunny--xl float-y"><use href="#bunny" /></svg>
+            <h2>还没有会话哦</h2>
+            <p>加一台机器，兔兔帮你连过去</p>
+            <button type="button" class="btn btn--primary btn--lg" data-open-add>
+              <svg class="i"><use href="#i-plus" /></svg>添加会话
+            </button>
+          </div>
+        </div>
+      </main>
+
+      <div class="scrim" id="scrim"></div>
+
+      <!-- session-detail -->
+    </div>
+
+    <!-- detail-popovers -->
+    <!-- 添加会话：悬浮卡 -->
+    <dialog class="add-dialog" id="addPop" popover>
+      <form class="add-session-form" data-component="add-session-form" id="addForm" novalidate>
+        <div class="add-session-form__head">
+          <svg class="bunny"><use href="#bunny" /></svg>
+          <h2>添加会话</h2>
+          <button
+            type="button"
+            class="ibtn ibtn--xs"
+            popovertarget="addPop"
+            popovertargetaction="hide"
+            aria-label="关闭"
+          >
+            <svg class="i"><use href="#i-x" /></svg>
+          </button>
+        </div>
+        <label class="field"
+          ><span class="field__label">名称<span class="opt">· 可选</span></span
+          ><input class="input" name="label" type="text" maxlength="120" placeholder="办公室桌面"
+        /></label>
+        <div class="field">
+          <span class="field__label"
+            ><label for="f-addr">引擎地址</label
+            ><button
+              type="button"
+              class="ibtn ibtn--xs"
+              popovertarget="hintAddr"
+              data-anchor
+              aria-label="说明"
+            >
+              <svg class="i"><use href="#i-info" /></svg></button></span
+          ><input
+            class="input"
+            id="f-addr"
+            name="engineUrl"
+            type="text"
+            placeholder="relay.example.com"
+          />
+        </div>
+        <div class="field">
+          <span class="field__label"><label for="f-token">会话令牌</label></span
+          ><input
+            class="input"
+            id="f-token"
+            name="token"
+            type="password"
+            placeholder="64 位十六进制会话令牌"
+            autocomplete="off"
+            data-token
+          /><span class="field__error" data-token-err role="alert" hidden></span>
+        </div>
+        <button type="submit" class="btn btn--primary btn--lg btn--block" data-submit>
+          <svg class="i"><use href="#i-sparkle" /></svg>添加并探测
+        </button>
+      </form>
+    </dialog>
+    <div class="hint-pop" id="hintAddr" popover>
+      <div class="pop">
+        和门户同源部署时可以留空。也以 HTTPS 连接异源引擎。异源连接的能力取决于引擎的来源许可。
+      </div>
+    </div>
+
+    <!-- 手机底部悬浮 Tab -->
+    <nav class="tabbar" aria-label="主导航">
+      <button type="button" class="tabbar__item" aria-current="page">
+        <svg class="i"><use href="#i-grid" /></svg>会话
+      </button>
+      <button type="button" class="tabbar__add" data-open-add aria-label="添加">
+        <svg class="i"><use href="#i-plus" /></svg>
+      </button>
+      <button type="button" class="tabbar__item" popovertarget="attPop" data-anchor>
+        <svg class="i"><use href="#i-bell" /></svg>需处理<span
+          class="tabbar__badge num"
+          data-frame="data"
+          >0</span
+        >
+      </button>
+    </nav>
+    <p class="portal-feedback" data-portal-feedback role="status" hidden></p>
+  </div>
+</div>

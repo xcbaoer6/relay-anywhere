@@ -1,0 +1,64 @@
+/* 悬浮气泡（原生 popover） */
+[popover] {
+  margin: 0;
+  padding: 0;
+  border: 1.5px solid var(--border);
+  border-radius: var(--r);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  font: var(--fs-sm)/1.45 var(--font);
+  max-width: min(340px, 92vw);
+  opacity: 0;
+  transform: translateY(-4px) scale(0.98);
+  transition:
+    opacity 180ms,
+    transform 180ms var(--t),
+    display 180ms allow-discrete,
+    overlay 180ms allow-discrete;
+}
+[popover]:popover-open {
+  opacity: 1;
+  transform: none;
+}
+@starting-style {
+  [popover]:popover-open {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+.pop {
+  padding: 12px 14px;
+}
+.pop__title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+.pop__row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 3px 0;
+  font-size: var(--fs-xs);
+}
+.pop__row span:first-child {
+  color: var(--text-3);
+}
+.pop__row code {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+/* 兔兔吉祥物 */
+.bunny {
+  width: 28px;
+  height: 28px;
+  flex: none;
+}
+.bunny--xl {
+  width: 96px;
+  height: 96px;
+}

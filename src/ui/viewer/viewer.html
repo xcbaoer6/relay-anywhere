@@ -1,0 +1,195 @@
+<div class="device" id="device">
+  <div class="viewer" id="viewer" data-state="connecting">
+    <!-- ===== 顶栏 ===== -->
+    <header class="viewer-topbar" data-component="viewer-topbar">
+      <a class="ibtn" href="./" data-tip="返回门户" aria-label="返回门户"
+        ><svg class="i"><use href="#i-back" /></svg
+      ></a>
+      <div class="viewer-topbar__who">
+        <span class="viewer-topbar__name">远程桌面</span>
+        <span class="pill pill--off" data-when="connecting"
+          ><span class="dot dot--off"></span>连接中</span
+        >
+        <span class="pill pill--warn" data-when="view taken"
+          ><span class="dot dot--warn"></span>仅观看</span
+        >
+        <span class="pill pill--ok" data-when="control"
+          ><span class="dot dot--ok"></span>控制中</span
+        >
+        <span class="pill pill--off" data-when="ended"
+          ><span class="dot dot--off"></span>授权已结束</span
+        >
+        <span class="pill pill--off" data-when="failed closed"
+          ><span class="dot dot--off"></span>已断开</span
+        >
+        <span class="pill pill--bad" data-when="reconnect"
+          ><span class="dot dot--bad"></span>重连中</span
+        >
+      </div>
+      <button
+        type="button"
+        class="signal num"
+        popovertarget="metricPop"
+        data-anchor
+        data-when="view control taken"
+        aria-label="实测指标"
+      >
+        <span class="bars" aria-hidden="true"><i></i><i></i><i></i></span
+        ><span class="sv" data-metric="fps">—</span
+        ><span class="lbl" style="color: var(--text-3)">fps</span>
+      </button>
+      <button
+        type="button"
+        class="signal num"
+        popovertarget="metricPop"
+        data-anchor
+        data-when="connecting ended reconnect"
+        aria-label="实测指标"
+      >
+        <span class="bars bars--off" aria-hidden="true"><i></i><i></i><i></i></span>—
+      </button>
+      <span class="viewer-topbar__sep"></span>
+      <button
+        type="button"
+        class="btn btn--primary btn--sm"
+        data-view-action="take"
+        data-when="view"
+        aria-label="申请接管"
+      >
+        <svg class="i"><use href="#i-hand" /></svg><span class="lbl">申请接管</span>
+      </button>
+      <button
+        type="button"
+        class="btn btn--primary btn--sm"
+        data-view-action="take"
+        data-when="taken"
+        aria-label="重新接管"
+      >
+        <svg class="i"><use href="#i-hand" /></svg><span class="lbl">重新接管</span>
+      </button>
+      <button
+        type="button"
+        class="btn btn--danger btn--sm"
+        data-view-action="release"
+        data-when="control"
+        aria-label="释放控制"
+      >
+        <svg class="i"><use href="#i-release" /></svg><span class="lbl">释放控制</span>
+      </button>
+      <button
+        type="button"
+        class="ibtn"
+        data-open-clip
+        data-tip="剪贴板"
+        aria-label="剪贴板"
+        data-when="view control taken"
+      >
+        <svg class="i"><use href="#i-clip" /></svg>
+      </button>
+      <button
+        type="button"
+        class="ibtn ibtn--fs"
+        data-view-action="fullscreen"
+        data-tip="全屏"
+        aria-label="全屏"
+      >
+        <svg class="i"><use href="#i-fs" /></svg>
+      </button>
+      <button
+        type="button"
+        class="ibtn"
+        popovertarget="morePop"
+        data-anchor
+        data-tip="更多"
+        aria-label="更多"
+      >
+        <svg class="i"><use href="#i-more" /></svg>
+      </button>
+    </header>
+    <button type="button" class="peek" data-wake aria-label="显示顶栏">
+      <svg class="bunny"><use href="#bunny" /></svg>
+    </button>
+
+    <div id="metricPop" popover>
+      <div class="pop num">
+        <div class="pop__row">
+          <span
+            ><svg class="i"><use href="#i-bolt" /></svg>帧率</span
+          ><b data-metric="fps-detail">—</b>
+        </div>
+        <div class="pop__row">
+          <span
+            ><svg class="i"><use href="#i-wave" /></svg>延迟</span
+          ><b data-metric="latency">—</b>
+        </div>
+        <div class="pop__row">
+          <span
+            ><svg class="i"><use href="#i-monitor" /></svg>分辨率</span
+          ><b data-metric="resolution">—</b>
+        </div>
+      </div>
+    </div>
+    <div id="morePop" popover>
+      <div class="menu">
+        <button type="button" class="menu__item menu__item--danger" data-view-action="disconnect">
+          <svg class="i"><use href="#i-plug" /></svg>断开
+        </button>
+      </div>
+    </div>
+
+    <!-- ===== 画面区 ===== -->
+    <main class="stage" data-component="stage" aria-label="远程桌面">
+      <ra-viewer-stage class="screen"></ra-viewer-stage>
+
+      <div class="overlay" data-when="connecting" role="status">
+        <div class="bubble">
+          <svg class="bunny hop"><use href="#bunny" /></svg>
+          <h2 class="dots">正在连接</h2>
+          <p>兔兔正在跳去「<span data-connecting-name>远程桌面</span>」</p>
+          <button type="button" class="btn btn--sm" data-view-action="disconnect">取消</button>
+        </div>
+      </div>
+      <div class="overlay" data-when="ended" role="alert">
+        <div class="bubble">
+          <svg class="bunny"><use href="#bunny-sleep" /></svg>
+          <h2>授权已结束</h2>
+          <p>授权到期或被吊销了，回门户再签一条就好</p>
+          <a class="btn btn--primary" href="./"
+            ><svg class="i"><use href="#i-back" /></svg>返回门户</a
+          >
+        </div>
+      </div>
+      <div class="banner banner--warn" data-when="taken" role="alert">
+        <svg class="bunny"><use href="#bunny-worry" /></svg>
+        <span class="banner__text">控制权已被其他观看端接管</span>
+        <button type="button" class="btn btn--primary btn--sm" data-view-action="take">
+          <svg class="i"><use href="#i-hand" /></svg>重新接管
+        </button>
+      </div>
+      <div class="banner banner--bad" data-when="reconnect" role="status">
+        <span class="banner__ic"><span class="spin"></span></span>
+        <span class="banner__text">连接中断，正在重连</span>
+        <span class="banner__meta num" data-attempt></span>
+        <a class="ibtn ibtn--xs" href="./" data-tip="返回门户" aria-label="返回门户"
+          ><svg class="i"><use href="#i-x" /></svg
+        ></a>
+      </div>
+      <div class="overlay" data-when="failed closed" role="status">
+        <div class="bubble">
+          <svg class="bunny"><use href="#bunny-sleep" /></svg>
+          <h2 data-stop-title></h2>
+          <p data-stop-message></p>
+          <button type="button" class="btn btn--primary" data-view-action="connect">
+            重新连接
+          </button>
+        </div>
+      </div>
+      <div class="banner banner--warn" data-claim-feedback role="status" hidden>
+        <svg class="bunny"><use href="#bunny-worry" /></svg
+        ><span class="banner__text">接管未成功，已回到观看</span>
+      </div>
+    </main>
+
+    <!-- input-controls -->
+  </div>
+</div>

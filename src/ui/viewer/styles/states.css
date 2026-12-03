@@ -1,0 +1,8 @@
+.viewer[data-state='connecting'] [data-when]:not([data-when~='connecting']),
+.viewer[data-state='view'] [data-when]:not([data-when~='view']),
+.viewer[data-state='control'] [data-when]:not([data-when~='control']),
+.viewer[data-state='taken'] [data-when]:not([data-when~='taken']),
+.viewer[data-state='ended'] [data-when]:not([data-when~='ended']),
+.viewer[data-state='reconnect'] [data-when]:not([data-when~='reconnect']) {
+  display: none !important;
+}

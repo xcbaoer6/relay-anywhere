@@ -24,9 +24,10 @@ export async function connectControl(engineUrl: string, token: string): Promise<
     try {
       return await attemptConnect(engineUrl, token);
     } catch (error) {
-      lastError = error instanceof TransportError
-        ? error
-        : new TransportError('network', 'Control connection failed');
+      lastError =
+        error instanceof TransportError
+          ? error
+          : new TransportError('network', 'Control connection failed');
       if (lastError.kind !== 'timeout' && lastError.kind !== 'network') throw lastError;
     }
   }
@@ -58,20 +59,33 @@ function attemptConnect(engineUrl: string, token: string): Promise<ControlHandle
       reject(new TransportError('timeout', 'Control ready timed out'));
     }, READY_TIMEOUT_MS);
 
+    const protocolFailure = () => {
+      const error = new TransportError('protocol', 'Invalid message on the control connection');
+      clearTimeout(readyTimer);
+      if (!settled) {
+        settled = true;
+        reject(error);
+      }
+      failAll(error);
+      if (socket.readyState < WebSocket.CLOSING) socket.close(4000, 'invalid control message');
+    };
+
     socket.addEventListener('message', (event) => {
-      if (!(event.data instanceof ArrayBuffer)) return;
+      if (!(event.data instanceof ArrayBuffer)) {
+        protocolFailure();
+        return;
+      }
       let message;
       try {
         message = parseMessage(new Uint8Array(event.data));
       } catch (error) {
-        if (error instanceof CodecError) socket.close(1002, 'protocol error');
+        if (!(error instanceof CodecError)) throw error;
+        protocolFailure();
         return;
       }
       if (!generation) {
         if (message.type !== 'controlReady') {
-          clearTimeout(readyTimer);
-          if (!settled) { settled = true; reject(new TransportError('protocol', 'Invalid ready message')); }
-          socket.close(1002, 'protocol error');
+          protocolFailure();
           return;
         }
         generation = message.generation;
@@ -88,44 +102,64 @@ function attemptConnect(engineUrl: string, token: string): Promise<ControlHandle
         pending.delete(message.sequence);
         clearTimeout(item.timer);
         if (message.status === 0) item.resolve();
-        else item.reject(new TransportError(
-          message.status === 1 ? 'protocol' : 'unsupported',
-          `Input rejected by engine (status ${message.status})`,
-        ));
+        else
+          item.reject(
+            new TransportError(
+              message.status === 1 ? 'protocol' : 'unsupported',
+              `Input rejected by engine (status ${message.status})`,
+            ),
+          );
       }
     });
     socket.addEventListener('close', (event) => {
       clearTimeout(readyTimer);
       const kind = kindFromCloseCode(event.code);
-      const error = new TransportError(
-        kind ?? (event.code === 1000 ? 'network' : 'network'),
-        `Control connection closed (${event.code}${event.reason ? `: ${event.reason}` : ''})`,
-      );
+      const error = new TransportError(kind ?? 'network', 'Control connection closed', event.code);
       if (!settled) {
         settled = true;
-        reject(kind ? error : new TransportError('network', 'Control connection closed before ready'));
+        reject(error);
       }
       failAll(error);
     });
-    socket.addEventListener('error', () => { /* close event carries the outcome */ });
+    socket.addEventListener('error', () => {
+      /* close event carries the outcome */
+    });
 
     const handle: ControlHandle = {
-      get width() { return readyWidth; },
-      get height() { return readyHeight; },
-      sendInput(event: InputEvent) {
+      get width() {
+        return readyWidth;
+      },
+      get height() {
+        return readyHeight;
+      },
+      async sendInput(event: InputEvent) {
         if (socket.readyState !== WebSocket.OPEN || !generation) {
-          return Promise.reject(new TransportError('network', 'Control connection is not open'));
+          throw new TransportError('network', 'Control connection is not open');
         }
-        sequence += 1;
-        const mySequence = sequence;
-        const payload = encodeInputRecord(event);
+        if (sequence === 0xffffffff) {
+          throw new TransportError('protocol', 'Reconnect the control channel to send more input');
+        }
+        const mySequence = ++sequence;
+        let payload;
+        try {
+          payload = encodeInputRecord(event);
+        } catch (error) {
+          if (!(error instanceof CodecError)) throw error;
+          throw new TransportError('protocol', 'Invalid control input');
+        }
         return new Promise<void>((res, rej) => {
           const timer = setTimeout(() => {
             pending.delete(mySequence);
             rej(new TransportError('timeout', 'Input response timed out'));
           }, RESPONSE_TIMEOUT_MS);
           pending.set(mySequence, { resolve: res, reject: rej, timer });
-          socket.send(encodeMessage(MessageType.Input, generation, mySequence, payload));
+          try {
+            socket.send(encodeMessage(MessageType.Input, generation, mySequence, payload));
+          } catch {
+            pending.delete(mySequence);
+            clearTimeout(timer);
+            rej(new TransportError('network', 'Cannot write to the control connection'));
+          }
         });
       },
       close() {

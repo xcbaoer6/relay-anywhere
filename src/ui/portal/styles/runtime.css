@@ -1,0 +1,43 @@
+.snapshot__image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.snapshot__metrics,
+.snapshot__cta {
+  z-index: 1;
+}
+.snapshot__label {
+  text-align: center;
+}
+.portal-feedback {
+  position: absolute;
+  z-index: 10;
+  inset: auto 16px 12px auto;
+  max-width: calc(100% - 32px);
+  padding: 8px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--pill);
+  box-shadow: var(--shadow);
+}
+.att__text,
+.pop__row > :last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@container app (max-width: 767px) {
+  .portal-feedback {
+    bottom: 74px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app *,
+  .app *::before,
+  .app *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

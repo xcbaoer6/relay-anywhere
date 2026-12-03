@@ -1,0 +1,144 @@
+<!-- ===== 右：详情 ===== -->
+<aside class="detail" id="detail" aria-label="会话详情">
+  <span class="sheet-handle"></span>
+
+  <section class="session-detail" data-component="session-detail" data-frame="data" hidden>
+    <div class="sd-head">
+      <h2 data-f="name"></h2>
+      <span class="pill pill--warn" data-f="pill"
+        ><span class="dot dot--warn" data-f="dot"></span><span data-f="status"></span
+      ></span>
+      <button
+        type="button"
+        class="ibtn ibtn--xs"
+        popovertarget="infoPop"
+        data-anchor
+        data-tip="详细信息"
+        aria-label="详细信息"
+      >
+        <svg class="i"><use href="#i-info" /></svg>
+      </button>
+      <div class="sd-head__tools">
+        <button type="button" class="ibtn" data-tip="重新探测" data-refresh aria-label="重新探测">
+          <svg class="i"><use href="#i-refresh" /></svg>
+        </button>
+        <button
+          type="button"
+          class="ibtn"
+          data-tip="复制观看链接"
+          data-copy-viewer
+          aria-label="复制观看链接"
+        >
+          <svg class="i"><use href="#i-link" /></svg>
+        </button>
+        <button
+          type="button"
+          class="ibtn ibtn--danger"
+          popovertarget="rmPop"
+          data-anchor
+          data-tip="移除会话"
+          aria-label="移除会话"
+        >
+          <svg class="i"><use href="#i-trash" /></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="sd-grid">
+      <div class="snapshot" data-f="snap">
+        <img class="snapshot__image" alt="" hidden />
+        <div class="snapshot__metrics num">
+          <span class="chip" data-tip="分辨率"
+            ><svg class="i"><use href="#i-monitor" /></svg><span data-f="res"></span
+          ></span>
+          <span class="chip" data-tip="实测帧率"
+            ><svg class="i"><use href="#i-bolt" /></svg><span data-f="fps"></span
+            ><small>fps</small></span
+          >
+          <span class="chip" data-tip="延迟"
+            ><svg class="i"><use href="#i-wave" /></svg><span data-f="lat"></span
+            ><small>ms</small></span
+          >
+          <span class="chip" data-f="ctrl-chip" data-tip="当前控制者"
+            ><svg class="i"><use href="#i-hand" /></svg><span data-f="ctrl"></span
+          ></span>
+        </div>
+        <span class="snapshot__label"
+          ><svg class="i" style="width: 22px; height: 22px"><use href="#i-monitor" /></svg
+          ><span data-snapshot-label>最近画面</span><small></small
+        ></span>
+        <div class="snapshot__cta">
+          <button type="button" class="btn btn--primary btn--lg" data-f="primary">
+            <svg class="i"><use href="#i-eye" /></svg><span>进入观看</span>
+          </button>
+        </div>
+      </div>
+
+      <section class="grant-panel" data-component="grant-panel">
+        <div class="seg" role="tablist" aria-label="授权">
+          <button
+            type="button"
+            class="tab"
+            role="tab"
+            aria-selected="true"
+            aria-controls="tp-active"
+            id="t-active"
+          >
+            <svg class="i" style="width: 13px; height: 13px"><use href="#i-key" /></svg
+            >生效授权<span class="tab__n">0</span>
+          </button>
+          <button
+            type="button"
+            class="tab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="tp-new"
+            id="t-new"
+          >
+            <svg class="i" style="width: 13px; height: 13px"><use href="#i-sparkle" /></svg
+            >签发新授权
+          </button>
+        </div>
+        <div role="tabpanel" id="tp-active" aria-labelledby="t-active">
+          <ul class="grant-list"></ul>
+          <p class="grant-empty" data-grants-empty>暂无生效授权</p>
+        </div>
+        <div role="tabpanel" id="tp-new" aria-labelledby="t-new" hidden>
+          <div class="grant-new">
+            <span class="grant-new__label">作用域</span>
+            <div class="seg" role="group">
+              <button type="button" class="tab" data-scope="watch" aria-pressed="true">
+                <svg class="i" style="width: 13px; height: 13px"><use href="#i-eye" /></svg
+                >仅观看</button
+              ><button type="button" class="tab" data-scope="control" aria-pressed="false">
+                <svg class="i" style="width: 13px; height: 13px"><use href="#i-hand" /></svg>可控制
+              </button>
+            </div>
+            <span class="grant-new__label">有效期</span>
+            <div class="seg" role="group">
+              <button type="button" class="tab" data-ttl="60" aria-pressed="false">1 分钟</button
+              ><button type="button" class="tab" data-ttl="900" aria-pressed="true">15 分钟</button
+              ><button type="button" class="tab" data-ttl="3600" aria-pressed="false">
+                1 小时
+              </button>
+            </div>
+            <button
+              type="button"
+              class="btn btn--primary btn--block"
+              data-issue-grant
+              style="margin-top: 4px"
+            >
+              <svg class="i"><use href="#i-link" /></svg>签发并复制链接
+            </button>
+          </div>
+        </div>
+        <p class="grant-empty" data-grant-feedback role="status" hidden></p>
+      </section>
+    </div>
+  </section>
+
+  <div class="empty-state" data-detail-empty style="height: 100%">
+    <svg class="bunny bunny--xl float-y" style="opacity: 0.6"><use href="#bunny" /></svg>
+    <p>选一台机器就能在这里看到它</p>
+  </div>
+</aside>

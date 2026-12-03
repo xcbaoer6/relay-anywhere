@@ -1,0 +1,26 @@
+<!-- 详细信息气泡 -->
+<div class="info-pop" id="infoPop" popover>
+  <div class="pop">
+    <div class="pop__row"><span>引擎地址</span><code data-f="addr"></code></div>
+    <div class="pop__row"><span>控制者</span><span data-f="ctrl2"></span></div>
+    <div class="pop__row"><span>说明</span><span data-f="reason"></span></div>
+  </div>
+</div>
+
+<!-- 移除二次确认 -->
+<div class="confirm" id="rmPop" popover>
+  <div class="pop">
+    <div class="pop__title">
+      <svg class="bunny" style="width: 22px; height: 22px"><use href="#bunny-worry" /></svg
+      >真的要移除吗？
+    </div>
+    <p>移除后要重新填地址和令牌才能找回。</p>
+    <div class="confirm__row">
+      <button type="button" class="btn btn--sm" popovertarget="rmPop" popovertargetaction="hide">
+        再想想</button
+      ><button type="button" class="btn btn--sm btn--danger" data-remove>
+        <svg class="i"><use href="#i-trash" /></svg>移除
+      </button>
+    </div>
+  </div>
+</div>

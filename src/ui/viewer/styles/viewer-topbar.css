@@ -1,0 +1,115 @@
+.viewer-topbar {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 20px);
+  height: 46px;
+  padding: 0 6px;
+  border-radius: var(--pill);
+  background: var(--float);
+  border: 1.5px solid var(--border);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transform: translateX(-50%);
+  transition:
+    opacity 200ms,
+    transform 220ms var(--t);
+}
+.viewer.is-idle .viewer-topbar {
+  opacity: 0;
+  transform: translate(-50%, -10px) scale(0.96);
+  pointer-events: none;
+}
+.viewer-topbar__who {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-right: 2px;
+}
+.viewer-topbar__name {
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.signal {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--pill);
+  background: var(--surface-muted);
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform var(--t);
+}
+.signal:active {
+  transform: scale(0.94);
+}
+.bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 12px;
+}
+.bars i {
+  width: 3px;
+  border-radius: 2px;
+  background: var(--success);
+}
+.bars i:nth-child(1) {
+  height: 5px;
+}
+.bars i:nth-child(2) {
+  height: 8px;
+}
+.bars i:nth-child(3) {
+  height: 12px;
+}
+.bars--off i {
+  background: var(--offline);
+}
+.viewer-topbar__sep {
+  width: 1.5px;
+  height: 20px;
+  border-radius: 1px;
+  background: var(--border);
+}
+.peek {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  z-index: 19;
+  transform: translate(-50%, -60px);
+  width: 44px;
+  height: 30px;
+  border: 0;
+  border-radius: 0 0 22px 22px;
+  background: var(--float);
+  box-shadow: var(--shadow);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 2px;
+  cursor: pointer;
+  transition: transform 220ms var(--t);
+}
+.peek .bunny {
+  width: 30px;
+  height: 30px;
+  margin-bottom: -4px;
+}
+.viewer.is-idle .peek {
+  transform: translate(-50%, -8px);
+}

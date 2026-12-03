@@ -16,3 +16,18 @@ export interface SessionStore {
   put(session: StoredSession): Promise<void>;
   remove(id: string): Promise<void>;
 }
+
+export interface SessionRegistry {
+  register(form: FormData): Promise<StoredSession>;
+  remove(session: StoredSession): Promise<void>;
+}
+
+export class SessionRegistrationError extends Error {
+  constructor(
+    readonly field: 'engineUrl' | 'token',
+    message: string,
+  ) {
+    super(message);
+    this.name = 'SessionRegistrationError';
+  }
+}

@@ -2,11 +2,12 @@
 // Owns pressed-key/button state, coalesces pointer moves between flushes
 // (a move supersedes the previous un-flushed move unless a discrete event
 // intervened), and guarantees releaseAll on blur so no key ever sticks.
-import type { InputEvent } from '../protocol/input-records.js';
+import { MAX_INPUT_BATCH, type InputEvent } from '../protocol/input-records.js';
 import { modifierMask } from '../protocol/hid-keys.js';
 
 export class InputMapper {
   private queue: InputEvent[] = [];
+  private head = 0;
   private pressedKeys = new Set<number>();
   private pressedButtons = new Set<number>();
   private moveIndex = -1; // queue index of the coalescible pointerMove, if any
@@ -60,11 +61,17 @@ export class InputMapper {
     for (const event of events) this.push(event);
   }
 
-  /** Window lost focus / pointer left: never leave a key or button held. */
-  releaseAll(): void {
-    if (this.pressedKeys.size === 0 && this.pressedButtons.size === 0) return;
+  reset(): void {
+    this.queue = [];
+    this.head = 0;
     this.pressedKeys.clear();
     this.pressedButtons.clear();
+    this.moveIndex = -1;
+  }
+
+  /** Release held input without sending queued actions after a handoff or blur. */
+  releaseAll(): void {
+    this.reset();
     this.push({ type: 'releaseAll' });
   }
 
@@ -74,13 +81,18 @@ export class InputMapper {
 
   /** Drain queued events (at most one batch of 256 per call). */
   flush(): InputEvent[] {
-    const out = this.queue.slice(0, 256);
-    this.queue = this.queue.slice(out.length);
-    this.moveIndex = -1;
+    const end = this.head + MAX_INPUT_BATCH;
+    const out = this.queue.slice(this.head, end);
+    this.head += out.length;
+    if (this.moveIndex < this.head) this.moveIndex = -1;
+    if (this.head === this.queue.length) {
+      this.queue.length = 0;
+      this.head = 0;
+    }
     return out;
   }
 
   get pendingCount(): number {
-    return this.queue.length;
+    return this.queue.length - this.head;
   }
 }

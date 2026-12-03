@@ -1,104 +1,75 @@
-/* Design tokens: shared by portal and viewer. Light is default; dark follows
-   the system. Neutral UI rides the variables; brand green is the only accent. */
 :root {
-  --bg: #f6f7f4;
+  --bg: #fbf8ff;
   --surface: #ffffff;
-  --surface-2: #eef1ec;
-  --ink: #17211b;
-  --ink-2: #5c6a61;
-  --line: #dde3dc;
-  --accent: #1d7a4f;
-  --accent-ink: #ffffff;
-  --amber: #b7791f;
-  --amber-bg: #fdf3e0;
-  --red: #b3352b;
-  --red-bg: #fdecea;
-  --ok: #1d7a4f;
-  --warn: #b7791f;
-  --bad: #b3352b;
-  --radius: 12px;
-  --radius-s: 8px;
-  --header-h: 52px;
-  --footer-h: 40px;
-  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --surface-muted: #f5f0ff;
+  --surface-hover: #f1eaff;
+  --text: #3b3452;
+  --text-2: #7b7296;
+  --text-3: #aaa2c2;
+  --border: #ece5f8;
+  --border-strong: #ddd2f2;
+  --accent: #8b6cff;
+  --accent-hover: #7a59ff;
+  --accent-fg: #ffffff;
+  --accent-soft: #f0ebff;
+  --success: #2fbf85;
+  --warning: #f5a524;
+  --danger: #ff5c86;
+  --offline: #b6afc8;
+  --success-soft: #e3f8ef;
+  --warning-soft: #fff3dc;
+  --danger-soft: #ffe8ee;
+  --offline-soft: #f1eef6;
+  --thumb: #efe9ff;
+  --thumb-2: #e6f4ff;
+  --m-body: #ffffff;
+  --m-line: #e2d8f6;
+  --m-blush: #ffc4d4;
+  --m-eye: #3b3452;
+  --shadow: 0 6px 20px rgb(139 108 255 / 0.14);
+  --focus: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+  --r-sm: 10px;
+  --r: 14px;
+  --r-lg: 20px;
+  --pill: 999px;
+  --fs-xs: 11.5px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 18px;
+  --t: 180ms cubic-bezier(0.3, 1.4, 0.6, 1);
+  --font:
+    ui-rounded, 'SF Pro Rounded', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', system-ui,
+    sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #10140f;
-    --surface: #171c16;
-    --surface-2: #1f261f;
-    --ink: #e6ece6;
-    --ink-2: #9aa79d;
-    --line: #2a332a;
-    --accent: #3fae74;
-    --accent-ink: #0c130e;
-    --amber-bg: #2e2410;
-    --red-bg: #331714;
-  }
+[data-theme='dark'] {
+  --bg: #17141f;
+  --surface: #221e2e;
+  --surface-muted: #2a2539;
+  --surface-hover: #312b43;
+  --text: #f2eeff;
+  --text-2: #b6add3;
+  --text-3: #7e7699;
+  --border: #352f48;
+  --border-strong: #443c5c;
+  --accent: #a78bff;
+  --accent-hover: #b69dff;
+  --accent-fg: #1a1530;
+  --accent-soft: #2f2850;
+  --success: #46d69b;
+  --warning: #ffbd4a;
+  --danger: #ff7a9c;
+  --offline: #7a7393;
+  --success-soft: #1a3329;
+  --warning-soft: #3a2d16;
+  --danger-soft: #3d1f2a;
+  --offline-soft: #2a2639;
+  --thumb: #2c2645;
+  --thumb-2: #1f2c3d;
+  --m-body: #f6f2ff;
+  --m-line: #cfc4ec;
+  --m-blush: #ff9fbb;
+  --m-eye: #2a2340;
+  --shadow: 0 6px 20px rgb(0 0 0 / 0.35);
 }
-* { box-sizing: border-box; }
-html, body { height: 100%; }
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--ink);
-  font-family: var(--font);
-  font-size: 14px;
-  line-height: 1.45;
-  -webkit-font-smoothing: antialiased;
-}
-button {
-  font: inherit;
-  color: inherit;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-  padding: 6px 12px;
-  cursor: pointer;
-}
-button:hover { border-color: var(--ink-2); }
-button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-  font-weight: 600;
-}
-button.danger { color: var(--red); }
-button:disabled { opacity: 0.45; cursor: default; }
-input, select, textarea {
-  font: inherit;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-s);
-  padding: 7px 10px;
-}
-input:focus, textarea:focus, button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-.dot {
-  display: inline-block;
-  width: 8px; height: 8px;
-  border-radius: 50%;
-  background: var(--ink-2);
-  flex: none;
-}
-.dot.ok { background: var(--ok); }
-.dot.warn { background: var(--warn); }
-.dot.bad { background: var(--bad); }
-.chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  background: var(--surface-2);
-  border-radius: 999px;
-  padding: 2px 10px;
-  font-size: 12px;
-  color: var(--ink-2);
-  white-space: nowrap;
-}
-.mono { font-family: var(--mono); font-size: 12px; }
-.muted { color: var(--ink-2); }

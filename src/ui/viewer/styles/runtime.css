@@ -1,0 +1,45 @@
+.viewer:is([data-state='failed'], [data-state='closed'])
+  [data-when]:not([data-when~='failed'], [data-when~='closed']) {
+  display: none !important;
+}
+.screen {
+  height: 100%;
+  max-width: none;
+  aspect-ratio: auto;
+  background: transparent;
+}
+.screen canvas {
+  display: block;
+  width: min(100%, calc(100cqh * var(--frame-aspect, 1.7777778)));
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: var(--frame-aspect, 16 / 9);
+  object-fit: contain;
+  background: var(--screen);
+  outline-offset: -2px;
+  touch-action: none;
+}
+.banner__text {
+  white-space: normal;
+}
+.viewer[data-state='ended'] canvas {
+  visibility: hidden;
+}
+@container v (max-width: 767px) {
+  .banner {
+    width: max-content;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .viewer *,
+  .viewer *::before,
+  .viewer *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+.screen canvas:focus-visible {
+  outline: 2px solid var(--accent);
+}

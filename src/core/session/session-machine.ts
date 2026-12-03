@@ -1,97 +1,139 @@
-// Session lifecycle as a pure state machine. No timers, no I/O: transitions
-// return effects for the composition root to perform (schedule retry, release
-// input, surface a banner). Close-code semantics come from the protocol:
-//   4001 taken | 4003 busy | 1008 grant ended | 1006 abnormal (network)
+import type { TransportErrorKind } from '../../ports/errors.js';
+import type { StreamMode } from '../../ports/host-transport.js';
 
 export type SessionStatus =
-  | 'idle' | 'connecting' | 'live' | 'taken' | 'busy'
-  | 'grantEnded' | 'failed' | 'closed';
+  | 'idle'
+  | 'connecting'
+  | 'watching'
+  | 'controlling'
+  | 'grantEnded'
+  | 'failed'
+  | 'closed';
+export type SessionNotice = 'taken' | 'claimFailed' | 'releasing' | null;
 
 export type SessionEvent =
-  | { type: 'connect' }
-  | { type: 'opened' }
-  | { type: 'socketClosed'; code: number }
-  | { type: 'retryFired' }
-  | { type: 'userClose' }
-  | { type: 'fatalError' };
+  | { type: 'connect' | 'ready' | 'take' | 'release' | 'retryFired' | 'userClose' }
+  | { type: 'connectionLost'; reason: TransportErrorKind }
+  | { type: 'fatalError'; reason: TransportErrorKind };
 
 export type SessionEffect =
-  | 'openSocket' | 'scheduleRetry' | 'cancelRetry'
-  | 'releaseInput' | 'notifyTaken' | 'notifyEnded';
+  | 'openSocket'
+  | 'closeSocket'
+  | 'scheduleRetry'
+  | 'cancelRetry'
+  | 'releaseInput'
+  | 'resetInput';
 
 export interface MachineState {
   status: SessionStatus;
-  /** Reconnect attempts since the last successful open. */
+  mode: StreamMode;
   attempt: number;
-  /** True while this client holds desktop input. */
-  holding: boolean;
-  lastCloseCode: number | null;
+  notice: SessionNotice;
+  failure: TransportErrorKind | null;
 }
 
-export const MAX_RECONNECT_ATTEMPTS = 5;
+type Result = { state: MachineState; effects: SessionEffect[] };
+const MAX_RECONNECT_ATTEMPTS = 5;
 
 export const initialState: MachineState = {
-  status: 'idle', attempt: 0, holding: false, lastCloseCode: null,
+  status: 'idle',
+  mode: 'view',
+  attempt: 0,
+  notice: null,
+  failure: null,
 };
 
-export function transition(
-  state: MachineState,
-  event: SessionEvent,
-): { state: MachineState; effects: SessionEffect[] } {
+function reconnectWatching(notice: SessionNotice, effects: SessionEffect[]): Result {
+  return {
+    state: { ...initialState, status: 'connecting', notice },
+    effects: [...effects, 'openSocket'],
+  };
+}
+
+export function transition(state: MachineState, event: SessionEvent): Result {
   switch (event.type) {
     case 'connect':
-      if (state.status === 'idle' || state.status === 'closed' || state.status === 'taken' || state.status === 'failed') {
-        return { state: { ...state, status: 'connecting', attempt: 0 }, effects: ['openSocket'] };
+      if (state.status === 'idle' || state.status === 'closed' || state.status === 'failed') {
+        return reconnectWatching(null, ['cancelRetry']);
       }
-      return { state, effects: [] };
-    case 'opened':
+      break;
+    case 'ready':
       if (state.status === 'connecting') {
-        return { state: { ...state, status: 'live', attempt: 0 }, effects: [] };
+        return {
+          state: {
+            ...state,
+            status: state.mode === 'claim' ? 'controlling' : 'watching',
+            attempt: 0,
+            notice: state.notice === 'releasing' ? null : state.notice,
+          },
+          effects: [],
+        };
       }
-      return { state, effects: [] };
+      break;
+    case 'take':
+      if (state.status === 'watching') {
+        return {
+          state: { ...initialState, status: 'connecting', mode: 'claim' },
+          effects: ['openSocket'],
+        };
+      }
+      break;
+    case 'release':
+      if (state.mode === 'claim') {
+        return reconnectWatching('releasing', ['releaseInput']);
+      }
+      break;
     case 'retryFired':
-      if (state.status === 'connecting') return { state, effects: ['openSocket'] };
-      return { state, effects: [] };
+      if (state.status === 'connecting' && state.attempt > 0) {
+        return { state, effects: ['openSocket'] };
+      }
+      break;
     case 'userClose':
       return {
-        state: { ...state, status: 'closed', holding: false },
-        effects: ['cancelRetry', 'releaseInput'],
+        state: { ...initialState, status: 'closed' },
+        effects: ['cancelRetry', 'releaseInput', 'closeSocket'],
       };
     case 'fatalError':
       return {
-        state: { ...state, status: 'failed', holding: false },
-        effects: ['cancelRetry', 'releaseInput'],
+        state: { ...initialState, status: 'failed', failure: event.reason },
+        effects: ['cancelRetry', 'releaseInput', 'closeSocket'],
       };
-    case 'socketClosed': {
-      const base = { ...state, lastCloseCode: event.code, holding: false };
-      if (event.code === 4001) {
-        return { state: { ...base, status: 'taken' }, effects: ['releaseInput', 'notifyTaken'] };
-      }
-      if (event.code === 4003) {
-        return { state: { ...base, status: 'busy' }, effects: ['releaseInput'] };
-      }
-      if (event.code === 1008) {
-        return { state: { ...base, status: 'grantEnded' }, effects: ['releaseInput', 'notifyEnded'] };
-      }
-      if (event.code === 1000) {
-        return { state: { ...base, status: 'closed' }, effects: ['releaseInput'] };
-      }
-      // Abnormal closure: retry while attempts remain.
-      if (state.status === 'connecting' || state.status === 'live') {
-        if (state.attempt < MAX_RECONNECT_ATTEMPTS) {
-          return {
-            state: { ...base, status: 'connecting', attempt: state.attempt + 1 },
-            effects: ['releaseInput', 'scheduleRetry'],
-          };
-        }
-        return { state: { ...base, status: 'failed' }, effects: ['releaseInput'] };
-      }
-      return { state: base, effects: ['releaseInput'] };
-    }
+    case 'connectionLost':
+      return afterConnectionLoss(state, event.reason);
   }
+  return { state, effects: [] };
 }
 
-/** Whether a fresh user-initiated takeover is allowed from this status. */
-export function canTakeOver(status: SessionStatus): boolean {
-  return status === 'live' || status === 'taken' || status === 'busy';
+function afterConnectionLoss(state: MachineState, reason: TransportErrorKind): Result {
+  if (
+    state.status !== 'watching' &&
+    state.status !== 'controlling' &&
+    state.status !== 'connecting'
+  ) {
+    return { state, effects: [] };
+  }
+  const effects: SessionEffect[] = ['resetInput', 'closeSocket'];
+  if (reason === 'grantEnded') {
+    return { state: { ...initialState, status: 'grantEnded', failure: reason }, effects };
+  }
+  if (state.mode === 'claim' && reason === 'taken') return reconnectWatching('taken', effects);
+  if (state.mode === 'claim' && (reason === 'busy' || state.status === 'connecting')) {
+    return reconnectWatching('claimFailed', effects);
+  }
+  if (
+    reason === 'unauthorized' ||
+    reason === 'protocol' ||
+    state.attempt >= MAX_RECONNECT_ATTEMPTS
+  ) {
+    return { state: { ...initialState, status: 'failed', failure: reason }, effects };
+  }
+  return {
+    state: {
+      ...initialState,
+      status: 'connecting',
+      notice: state.notice,
+      attempt: state.attempt + 1,
+    },
+    effects: [...effects, 'scheduleRetry'],
+  };
 }

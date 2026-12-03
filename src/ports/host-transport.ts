@@ -3,6 +3,7 @@
 // adapter implementing it. See ARCHITECTURE.md for the capability matrix.
 import type { FrameMessage, CursorMessage } from '../core/protocol/nsl1.js';
 import type { InputEvent } from '../core/protocol/input-records.js';
+import type { TransportError } from './errors.js';
 
 /** A stored session: engine endpoint plus the scope its credential carries. */
 export interface SessionRef {
@@ -28,21 +29,18 @@ export interface SnapshotRef {
   takenAt: number;
 }
 
-/** view = frames only; clipboard = frames + clipboard notices (may hold
- *  input); claim = frames + input takeover. Path legality verified in M1:
- *  there is no view+clipboard combination. */
-export type StreamMode = 'view' | 'clipboard' | 'claim';
+/** Viewing never requests input ownership. Claim is an explicit takeover. */
+export type StreamMode = 'view' | 'claim';
 
 export interface StreamEvents {
-  onOpen(): void;
   onFrame(frame: FrameMessage): void;
   onCursor(cursor: CursorMessage): void;
   onClipboardNotice(): void;
-  onClose(code: number, reason: string): void;
+  onClose(error: TransportError): void;
 }
 
 export interface StreamHandle {
-  sendAck(generation: number, sequence: number): void;
+  sendAck(generation: number, sequence: number, waitMicros: number): void;
   /** Concatenated 16-byte records; the adapter emits one NSL1 input
    *  message per record (the engine's stream input shape). */
   sendInputBatch(batch: Uint8Array): void;

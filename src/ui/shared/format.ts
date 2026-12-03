@@ -1,10 +1,5 @@
 // Display formatting: honest values only (measured, never invented).
 
-export function latencyText(ms: number | undefined): string {
-  if (ms === undefined) return '—';
-  return `${Math.round(ms)} ms`;
-}
-
 export function relativeTime(timestamp: number, now = Date.now()): string {
   const seconds = Math.max(0, Math.floor((now - timestamp) / 1000));
   if (seconds < 5) return '刚刚';
@@ -24,8 +19,4 @@ export function countdownText(expiresAt: number, now = Date.now()): string {
   if (h > 0) return `${h} 小时 ${m} 分`;
   if (m > 0) return `${m} 分 ${s} 秒`;
   return `${s} 秒`;
-}
-
-export function isSessionToken(token: string): boolean {
-  return /^[0-9a-f]{64}$/i.test(token);
 }

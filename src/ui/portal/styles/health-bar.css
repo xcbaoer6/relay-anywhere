@@ -1,0 +1,139 @@
+.health-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 56px;
+  padding: 0 14px;
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  border-bottom: 1.5px solid var(--border);
+  z-index: 5;
+}
+.health-bar__brand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 800;
+  font-size: var(--fs-md);
+  letter-spacing: 0.01em;
+  margin-right: auto;
+  min-width: 0;
+}
+.health-bar__brand span {
+  white-space: nowrap;
+}
+.stats {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--pill);
+  background: var(--surface-muted);
+}
+.stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--pill);
+  background: transparent;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+.stat b {
+  font-size: var(--fs-md);
+  color: var(--text);
+}
+.stat--alert {
+  background: var(--danger);
+  color: #fff;
+  cursor: pointer;
+  transition: transform var(--t);
+}
+.stat--alert b {
+  color: #fff;
+}
+.stat--alert:hover {
+  transform: translateY(-1px);
+}
+.stat--alert:active {
+  transform: scale(0.95);
+}
+.stat--alert .dot {
+  background: #fff;
+  animation: beat 1.6s ease-in-out infinite;
+}
+@keyframes beat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.35);
+  }
+}
+
+/* attention-zone：顶栏「需处理」弹出的悬浮卡 */
+.attention-zone {
+  width: 330px;
+}
+.attention-zone__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 6px;
+  font-weight: 700;
+}
+.attention-zone__head .bunny {
+  width: 24px;
+  height: 24px;
+}
+.attention-zone__list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 6px 8px;
+}
+.att {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px;
+  border-radius: var(--r-sm);
+}
+.att:hover {
+  background: var(--surface-muted);
+}
+.att__ic {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.att__ic--bad {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.att__ic--warn {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+.att__text {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-sm);
+}
+.att__text b {
+  display: block;
+  font-weight: 700;
+}
+.att__text small {
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}

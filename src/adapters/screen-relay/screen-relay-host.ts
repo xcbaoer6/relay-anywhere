@@ -1,42 +1,50 @@
-// screen-relay adapter: HostTransport + GrantService over the engine's HTTP
-// and WebSocket surface. Tokens come from the CredentialVault per session.
-import { TransportError } from '../../ports/errors.js';
+import { INPUT_SIZE, MAX_INPUT_BATCH } from '../../core/protocol/input-records.js';
 import type { CredentialVault } from '../../ports/credential-vault.js';
-import type { Grant, GrantService } from '../../ports/grant-service.js';
+import { TransportError } from '../../ports/errors.js';
+import type { GrantRecord, GrantScope, GrantService, GrantTtl } from '../../ports/grant-service.js';
 import type {
-  HostFeature, HostTransport, SessionProbe, SessionRef, SnapshotRef,
-  StreamEvents, StreamMode,
+  HostFeature,
+  HostTransport,
+  SessionProbe,
+  SessionRef,
+  SnapshotRef,
+  StreamEvents,
+  StreamMode,
 } from '../../ports/host-transport.js';
-import { engineFetch } from './http-client.js';
-import { openStreamConnection } from './stream-connection.js';
 import { connectControl } from './control-connection.js';
-
-interface Capabilities {
-  width: number;
-  height: number;
-  clipboard: boolean;
-}
+import { GrantClient } from './grant-client.js';
+import { engineFetch } from './http-client.js';
+import { readCapabilities, readSnapshot, responseObject } from './http-response.js';
+import { openStreamConnection } from './stream-connection.js';
 
 export class ScreenRelayHost implements HostTransport, GrantService {
+  private readonly grants = new GrantClient();
+
   constructor(private readonly vault: CredentialVault) {}
 
   private async token(session: SessionRef): Promise<string> {
     const token = await this.vault.get(session.id);
-    if (!token) throw new TransportError('unauthorized', 'No token stored for this session');
+    if (!token) throw new TransportError('unauthorized', 'No credential stored for this session');
     return token;
+  }
+
+  private fullToken(session: SessionRef): Promise<string> {
+    if (session.scope !== 'full') {
+      throw new TransportError('unauthorized', 'This operation requires the session credential');
+    }
+    return this.token(session);
   }
 
   async probe(session: SessionRef): Promise<SessionProbe> {
     const started = performance.now();
     try {
-      const token = await this.token(session);
+      const token = await this.fullToken(session);
       const response = await engineFetch(session.engineUrl, '/capabilities', token, {}, 5000);
-      const caps = (await response.json()) as Capabilities;
+      const dimensions = await readCapabilities(response);
       return {
         reachable: true,
         latencyMs: Math.round(performance.now() - started),
-        width: caps.width,
-        height: caps.height,
+        ...dimensions,
       };
     } catch (error) {
       return {
@@ -47,37 +55,36 @@ export class ScreenRelayHost implements HostTransport, GrantService {
   }
 
   async getSnapshot(session: SessionRef): Promise<SnapshotRef> {
-    const token = await this.token(session);
-    const [shot, capsResponse] = await Promise.all([
-      engineFetch(session.engineUrl, '/screenshot.png', token),
-      engineFetch(session.engineUrl, '/capabilities', token),
-    ]);
-    const caps = (await capsResponse.json()) as Capabilities;
-    const blob = await shot.blob();
-    return {
-      url: URL.createObjectURL(blob),
-      width: caps.width,
-      height: caps.height,
-      takenAt: Date.now(),
-    };
+    const token = await this.fullToken(session);
+    const shot = await engineFetch(session.engineUrl, '/screenshot.png', token);
+    const { blob, width, height } = await readSnapshot(shot);
+    return { url: URL.createObjectURL(blob), width, height, takenAt: Date.now() };
   }
 
   openStream(session: SessionRef, mode: StreamMode, events: StreamEvents) {
-    // The token lookup is async; the handle defers opening until it resolves.
+    // Token lookup can finish after the caller has switched sessions or modes.
     let inner: ReturnType<typeof openStreamConnection> | null = null;
     let closed = false;
-    const pendingAcks: Array<[number, number]> = [];
-    void this.token(session).then((token) => {
-      if (closed) return;
-      inner = openStreamConnection(session.engineUrl, token, mode, events);
-      for (const [gen, seq] of pendingAcks) inner.sendAck(gen, seq);
-    }).catch((error: unknown) => {
-      events.onClose(1008, error instanceof TransportError ? error.message : 'unauthorized');
-    });
+    void this.token(session)
+      .then((token) => {
+        if (closed) return;
+        if (mode === 'claim' && session.scope === 'watch') {
+          throw new TransportError('unauthorized', 'A watch grant cannot own input');
+        }
+        inner = openStreamConnection(session, token, mode, events);
+      })
+      .catch((error: unknown) => {
+        if (!closed) {
+          events.onClose(
+            error instanceof TransportError
+              ? error
+              : new TransportError('network', 'Could not open stream'),
+          );
+        }
+      });
     return {
-      sendAck(generation: number, sequence: number) {
-        if (inner) inner.sendAck(generation, sequence);
-        else pendingAcks.push([generation, sequence]);
+      sendAck(generation: number, sequence: number, waitMicros: number) {
+        inner?.sendAck(generation, sequence, waitMicros);
       },
       sendInputBatch(batch: Uint8Array) {
         if (!inner) throw new TransportError('network', 'Stream is not open yet');
@@ -91,61 +98,70 @@ export class ScreenRelayHost implements HostTransport, GrantService {
   }
 
   async sendInput(session: SessionRef, records: Uint8Array): Promise<void> {
-    const token = await this.token(session);
+    const expected = records.byteLength / INPUT_SIZE;
+    if (!Number.isInteger(expected) || expected < 1 || expected > MAX_INPUT_BATCH) {
+      throw new TransportError('protocol', 'Invalid HTTP input batch length');
+    }
+    const token = await this.fullToken(session);
     const response = await engineFetch(session.engineUrl, '/input', token, {
       method: 'POST',
       headers: { 'Content-Type': 'application/octet-stream' },
       body: records as BodyInit,
     });
-    const result = (await response.json()) as { applied: number };
-    const expected = records.byteLength / 16;
-    if (result.applied !== expected) {
-      throw new TransportError('protocol', `Engine applied ${result.applied} of ${expected} records`);
+    const { applied } = await responseObject(response);
+    if (applied !== expected) {
+      throw new TransportError('protocol', 'The engine did not apply the entire input batch');
     }
   }
 
   async connectControl(session: SessionRef) {
+    if (session.scope === 'watch') {
+      throw new TransportError('unauthorized', 'A watch grant cannot own input');
+    }
     const token = await this.token(session);
     return connectControl(session.engineUrl, token);
   }
 
   async readClipboard(session: SessionRef): Promise<string> {
-    const token = await this.token(session);
+    const token = await this.fullToken(session);
     const response = await engineFetch(session.engineUrl, '/clipboard', token);
-    const body = (await response.json()) as { text: string };
-    return body.text;
+    const { text } = await responseObject(response);
+    if (typeof text !== 'string') {
+      throw new TransportError('protocol', 'The engine did not return clipboard text');
+    }
+    return text;
   }
 
   async writeClipboard(session: SessionRef, text: string): Promise<void> {
-    const token = await this.token(session);
-    await engineFetch(session.engineUrl, '/clipboard', token, {
+    const token = await this.fullToken(session);
+    const response = await engineFetch(session.engineUrl, '/clipboard', token, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain' },
       body: text,
     });
+    const { length } = await responseObject(response);
+    if (length !== new TextEncoder().encode(text).byteLength) {
+      throw new TransportError('protocol', 'The engine did not write all clipboard text');
+    }
   }
 
   supports(feature: HostFeature): boolean {
     return feature === 'grants' || feature === 'clipboard' || feature === 'metrics';
   }
 
-  // GrantService -------------------------------------------------------------
-  async issue(session: SessionRef, scope: 'watch' | 'control'): Promise<Grant> {
-    const token = await this.token(session);
-    // M1-verified: an empty JSON body yields the engine default TTL (max).
-    const response = await engineFetch(session.engineUrl, `/grants/${scope}`, token, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{}',
-    });
-    const body = (await response.json()) as {
-      id: string; token: string; expires_in: number; scope: 'watch' | 'control';
-    };
-    return { id: body.id, token: body.token, scope: body.scope, expiresInSeconds: body.expires_in };
+  async issue(session: SessionRef, scope: GrantScope, ttl: GrantTtl): Promise<GrantRecord> {
+    return this.grants.issue(session, await this.fullToken(session), scope, ttl);
   }
 
   async revoke(session: SessionRef, grantId: string): Promise<void> {
-    const token = await this.token(session);
-    await engineFetch(session.engineUrl, `/grants/${encodeURIComponent(grantId)}`, token, { method: 'DELETE' });
+    await this.grants.revoke(session, await this.fullToken(session), grantId);
+  }
+
+  canCopy(grant: GrantRecord): boolean {
+    return this.grants.canCopy(grant);
+  }
+
+  copyLink(grant: GrantRecord | Promise<GrantRecord>): Promise<void> {
+    return this.grants.copyLink(grant);
   }
 }

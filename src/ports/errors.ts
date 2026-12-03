@@ -1,8 +1,17 @@
 // Structured transport errors. Adapters map every engine/HTTP/WS failure to
 // one of these kinds; UI copy is derived from the kind, never from raw text.
 export type TransportErrorKind =
-  | 'unauthorized' | 'notFound' | 'busy' | 'taken' | 'grantEnded'
-  | 'protocol' | 'network' | 'timeout' | 'unsupported' | 'unknown';
+  | 'unauthorized'
+  | 'notFound'
+  | 'busy'
+  | 'taken'
+  | 'grantEnded'
+  | 'protocol'
+  | 'network'
+  | 'timeout'
+  | 'unsupported'
+  | 'storage'
+  | 'unknown';
 
 export class TransportError extends Error {
   constructor(

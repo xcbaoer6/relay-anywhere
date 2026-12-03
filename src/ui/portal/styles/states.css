@@ -1,0 +1,5 @@
+.app[data-state='data'] [data-frame]:not([data-frame~='data']),
+.app[data-state='empty'] [data-frame]:not([data-frame~='empty']),
+.app[data-state='loading'] [data-frame]:not([data-frame~='loading']) {
+  display: none !important;
+}

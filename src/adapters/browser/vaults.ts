@@ -1,4 +1,5 @@
 // CredentialVault adapters: memory-only, or persisted on this device.
+import { TransportError } from '../../ports/errors.js';
 import type { CredentialVault } from '../../ports/credential-vault.js';
 
 export class MemoryVault implements CredentialVault {
@@ -20,12 +21,24 @@ export class LocalVault implements CredentialVault {
     return `ra.token.${sessionId}`;
   }
   async put(sessionId: string, token: string): Promise<void> {
-    localStorage.setItem(this.key(sessionId), token);
+    try {
+      localStorage.setItem(this.key(sessionId), token);
+    } catch {
+      throw new TransportError('storage', 'Could not save the session credential');
+    }
   }
   async get(sessionId: string): Promise<string | undefined> {
-    return localStorage.getItem(this.key(sessionId)) ?? undefined;
+    try {
+      return localStorage.getItem(this.key(sessionId)) ?? undefined;
+    } catch {
+      throw new TransportError('storage', 'Could not read the session credential');
+    }
   }
   async remove(sessionId: string): Promise<void> {
-    localStorage.removeItem(this.key(sessionId));
+    try {
+      localStorage.removeItem(this.key(sessionId));
+    } catch {
+      throw new TransportError('storage', 'Could not remove the session credential');
+    }
   }
 }

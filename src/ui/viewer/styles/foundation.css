@@ -1,0 +1,30 @@
+:root {
+  --stage: #1d1a29;
+  --screen: #2c2842;
+  --float: rgb(255 255 255 / 0.92);
+  --shadow: 0 6px 20px rgb(30 20 60 / 0.22);
+}
+[data-theme='dark'] {
+  --stage: #0e0c14;
+  --screen: #1f1b2e;
+  --float: rgb(34 30 46 / 0.92);
+  --shadow: 0 6px 20px rgb(0 0 0 / 0.45);
+}
+ra-viewer {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.device {
+  width: 100%;
+  height: 100%;
+  container: v/size;
+}
+.viewer {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--stage);
+  overflow: hidden;
+  transform: translateZ(0);
+}

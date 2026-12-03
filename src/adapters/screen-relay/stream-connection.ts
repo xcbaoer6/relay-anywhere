@@ -1,84 +1,130 @@
-// WebSocket frame-stream connection: subprotocol auth, message parsing and
-// dispatch, ACK and per-record input sending. The engine's legal path
-// combinations (M1-verified) are the only ones produced here.
-import { parseMessage, encodeAck, encodeMessage, MessageType, CodecError } from '../../core/protocol/nsl1.js';
-import { TransportError } from '../../ports/errors.js';
-import type { StreamEvents, StreamHandle, StreamMode } from '../../ports/host-transport.js';
+import {
+  parseMessage,
+  encodeAck,
+  encodeMessage,
+  MessageType,
+  CodecError,
+} from '../../core/protocol/nsl1.js';
+import { INPUT_SIZE } from '../../core/protocol/input-records.js';
+import { TransportError, kindFromCloseCode } from '../../ports/errors.js';
+import type {
+  SessionRef,
+  StreamEvents,
+  StreamHandle,
+  StreamMode,
+} from '../../ports/host-transport.js';
 import { wsBase } from './http-client.js';
 
-const PATHS: Record<StreamMode, string> = {
-  view: '/stream?view=1',
-  clipboard: '/stream?clipboard=1',
-  claim: '/stream?take=1',
-};
+const OPEN_TIMEOUT_MS = 5000;
+const FIRST_FRAME_TIMEOUT_MS = 8000;
 
 export function openStreamConnection(
-  engineUrl: string,
+  session: SessionRef,
   token: string,
   mode: StreamMode,
   events: StreamEvents,
 ): StreamHandle {
-  const socket = new WebSocket(wsBase(engineUrl) + PATHS[mode], ['nsl1', `bearer.${token}`]);
+  const path =
+    mode === 'view'
+      ? '/stream?view=1'
+      : session.scope === 'full'
+        ? '/stream?take=1&clipboard=1'
+        : '/stream?take=1';
+  const socket = new WebSocket(wsBase(session.engineUrl) + path, ['nsl1', `bearer.${token}`]);
   socket.binaryType = 'arraybuffer';
   let generation = 0;
   let closed = false;
+  let ready = false;
+  let deadline = setTimeout(
+    () => fail(new TransportError('timeout', 'Stream handshake timed out')),
+    OPEN_TIMEOUT_MS,
+  );
 
-  socket.addEventListener('open', () => events.onOpen());
+  function close(code = 1000, reason = ''): void {
+    closed = true;
+    clearTimeout(deadline);
+    if (socket.readyState < WebSocket.CLOSING) socket.close(code, reason);
+  }
+
+  function fail(error: TransportError): void {
+    if (closed) return;
+    if (error.kind === 'protocol') close(4000, 'invalid stream message');
+    else close();
+    events.onClose(error);
+  }
+
+  socket.addEventListener('open', () => {
+    if (closed) return;
+    clearTimeout(deadline);
+    deadline = setTimeout(
+      () => fail(new TransportError('timeout', 'First frame timed out')),
+      FIRST_FRAME_TIMEOUT_MS,
+    );
+  });
   socket.addEventListener('message', (event) => {
+    if (closed) return;
     if (!(event.data instanceof ArrayBuffer)) {
-      socket.close(1002, 'non-binary message');
+      fail(new TransportError('protocol', 'Expected a binary stream message'));
       return;
     }
     let message;
     try {
       message = parseMessage(new Uint8Array(event.data));
     } catch (error) {
-      if (error instanceof CodecError) {
-        socket.close(1002, 'protocol error');
-        return;
-      }
-      throw error;
+      if (!(error instanceof CodecError)) throw error;
+      fail(new TransportError('protocol', 'Invalid stream message'));
+      return;
     }
-    generation = message.generation;
     switch (message.type) {
-      case 'frame': events.onFrame(message); break;
-      case 'cursor': events.onCursor(message); break;
-      case 'clipboard': events.onClipboardNotice(); break;
-      default: break; // controlReady/inputResponse do not belong on a stream
+      case 'frame':
+        if (!ready) {
+          ready = true;
+          clearTimeout(deadline);
+        }
+        generation = message.generation;
+        events.onFrame(message);
+        break;
+      case 'cursor':
+        events.onCursor(message);
+        break;
+      case 'clipboard':
+        events.onClipboardNotice();
+        break;
+      default:
+        fail(new TransportError('protocol', 'Unexpected message on video stream'));
     }
   });
   socket.addEventListener('close', (event) => {
     if (closed) return;
-    closed = true;
-    events.onClose(event.code, event.reason);
-  });
-  socket.addEventListener('error', () => {
-    // The close event that follows carries the outcome; nothing to do here.
+    const kind =
+      event.code === 1008 && session.scope === 'full'
+        ? 'unauthorized'
+        : (kindFromCloseCode(event.code) ?? 'network');
+    fail(new TransportError(kind, 'Stream connection closed', event.code));
   });
 
   return {
-    sendAck(gen, seq) {
-      if (socket.readyState === WebSocket.OPEN) {
-        socket.send(encodeAck(gen, seq));
-      }
+    sendAck(gen, seq, waitMicros) {
+      if (socket.readyState === WebSocket.OPEN) socket.send(encodeAck(gen, seq, waitMicros));
     },
     sendInputBatch(batch) {
-      if (socket.readyState !== WebSocket.OPEN) {
-        throw new TransportError('network', 'Stream is not open');
+      if (socket.readyState !== WebSocket.OPEN || !ready) {
+        throw new TransportError('network', 'Stream is not ready');
       }
-      if (generation === 0) {
-        throw new TransportError('protocol', 'Stream generation unknown: no frame received yet');
+      if (mode !== 'claim') {
+        throw new TransportError('unauthorized', 'Viewing connections cannot send input');
       }
-      // Stream input messages must carry sequence 0 (M1 addendum, verified
-      // against the real engine): nonzero sequences are silently dropped.
-      // This differs from /control, where sequence is a request id.
-      for (let offset = 0; offset + 16 <= batch.byteLength; offset += 16) {
-        socket.send(encodeMessage(MessageType.Input, generation, 0, batch.subarray(offset, offset + 16)));
+      for (let offset = 0; offset + INPUT_SIZE <= batch.byteLength; offset += INPUT_SIZE) {
+        socket.send(
+          encodeMessage(
+            MessageType.Input,
+            generation,
+            0,
+            batch.subarray(offset, offset + INPUT_SIZE),
+          ),
+        );
       }
     },
-    close() {
-      closed = true;
-      if (socket.readyState < WebSocket.CLOSING) socket.close(1000);
-    },
+    close: () => close(),
   };
 }

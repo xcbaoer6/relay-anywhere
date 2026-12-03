@@ -1,1 +1,19 @@
-{"description":"Universal browser access layer for screen-relay desktop sessions.","devDependencies":{"typescript":"^5.7.0","vite":"^6.0.0"},"license":"AGPL-3.0-only","name":"relay-anywhere","scripts":{"build":"tsc --noEmit && vite build","dev":"vite","preview":"vite preview"},"type":"module","version":"0.1.0"}
+{
+  "name": "relay-anywhere",
+  "version": "0.1.0",
+  "description": "Universal browser access layer for screen-relay desktop sessions.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "dev": "vite",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "vite": "8.4.1"
+  },
+  "allowScripts": {
+    "fsevents": false
+  }
+}

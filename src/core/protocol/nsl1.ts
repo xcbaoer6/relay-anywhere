@@ -39,7 +39,7 @@ export function encodeHeader(
   generation: number,
   sequence: number,
   payloadLength: number,
-): Uint8Array {
+): Uint8Array<ArrayBuffer> {
   checkInt(type, 1, 7, 'message type');
   checkInt(generation, 1, 4294967295, 'generation');
   checkInt(sequence, 0, 4294967295, 'sequence');
@@ -60,7 +60,7 @@ export function encodeMessage(
   generation: number,
   sequence: number,
   payload: Uint8Array,
-): Uint8Array {
+): Uint8Array<ArrayBuffer> {
   const head = encodeHeader(type, generation, sequence, payload.byteLength);
   const out = new Uint8Array(HEADER_SIZE + payload.byteLength);
   out.set(head, 0);
@@ -69,10 +69,17 @@ export function encodeMessage(
 }
 
 /** ACK for a received frame. With viewerWaitMicros, carries the 4-byte wait field. */
-export function encodeAck(generation: number, sequence: number, viewerWaitMicros?: number): Uint8Array {
+export function encodeAck(
+  generation: number,
+  sequence: number,
+  viewerWaitMicros?: number,
+): Uint8Array<ArrayBuffer> {
   if (viewerWaitMicros === undefined) return encodeHeader(MessageType.Ack, generation, sequence, 0);
   const payload = new Uint8Array(4);
-  new DataView(payload.buffer).setUint32(0, Math.min(4294967295, Math.max(0, Math.round(viewerWaitMicros))));
+  new DataView(payload.buffer).setUint32(
+    0,
+    Math.min(4294967295, Math.max(0, Math.round(viewerWaitMicros))),
+  );
   return encodeMessage(MessageType.Ack, generation, sequence, payload);
 }
 
@@ -95,7 +102,7 @@ export interface CursorMessage {
   height: number;
   hotX: number;
   hotY: number;
-  pixels: Uint8ClampedArray;
+  pixels: Uint8ClampedArray<ArrayBuffer>;
 }
 export interface ControlReadyMessage {
   type: 'controlReady';
@@ -122,7 +129,7 @@ export type ServerMessage =
   | ClipboardNoticeMessage;
 
 /** Validate and decode one server->client message. Throws CodecError on anything malformed. */
-export function parseMessage(input: Uint8Array): ServerMessage {
+export function parseMessage(input: Uint8Array<ArrayBuffer>): ServerMessage {
   const data = input;
   if (data.byteLength < HEADER_SIZE || data.byteLength > HEADER_SIZE + MAX_PAYLOAD) {
     throw new CodecError('Invalid message length');
@@ -155,8 +162,13 @@ export function parseMessage(input: Uint8Array): ServerMessage {
         throw new CodecError('Invalid frame header');
       }
       return {
-        type: 'frame', generation, sequence, keyframe: flags === 1,
-        width, height, timestamp: Number(timestamp),
+        type: 'frame',
+        generation,
+        sequence,
+        keyframe: flags === 1,
+        width,
+        height,
+        timestamp: Number(timestamp),
         data: data.subarray(HEADER_SIZE + 12),
       };
     }
@@ -170,7 +182,12 @@ export function parseMessage(input: Uint8Array): ServerMessage {
         throw new CodecError('Invalid cursor image');
       }
       return {
-        type: 'cursor', generation, width, height, hotX, hotY,
+        type: 'cursor',
+        generation,
+        width,
+        height,
+        hotX,
+        hotY,
         pixels: new Uint8ClampedArray(data.buffer, data.byteOffset + HEADER_SIZE + 8, size - 8),
       };
     }
@@ -178,7 +195,12 @@ export function parseMessage(input: Uint8Array): ServerMessage {
       if (size !== 4 || sequence !== 0 || !payload.getUint16(0) || !payload.getUint16(2)) {
         throw new CodecError('Invalid ready message');
       }
-      return { type: 'controlReady', generation, width: payload.getUint16(0), height: payload.getUint16(2) };
+      return {
+        type: 'controlReady',
+        generation,
+        width: payload.getUint16(0),
+        height: payload.getUint16(2),
+      };
     }
     case MessageType.InputResponse: {
       if (size !== 1 || sequence === 0) throw new CodecError('Invalid input response');

@@ -24,39 +24,67 @@ Early stage. The first milestone is a verified end-to-end path:
 Further platform work (including additional host targets) is tracked in the
 repository issues as it is scoped.
 
-## Running locally (deployment form A)
+## Same-origin deployment (form A)
 
-Form A is the primary deployment: the portal, the viewer and the engine
-share one origin, so the browser reaches the engine without CORS.
+The portal, viewer and engine share one HTTPS origin. This is the primary
+deployment for full session access and temporary links. Run Caddy on the same
+host as the engine and point your HTTPS hostname to Caddy.
 
-1. Build the static bundle:
+1. Build the static bundle with the [current Node.js LTS release](https://nodejs.org/en/download).
 
    ```sh
-   npm install
-   npm run build   # output in dist/
+   npm ci
+   npm run build
    ```
 
-2. Put one reverse proxy in front: engine endpoints
-   (`/capabilities`, `/metrics`, `/screenshot.png`, `/input`, `/clipboard`,
-   `/grants/*`, and the WebSocket paths `/stream` and `/control`) go to the
-   engine; everything else serves `dist/`. Sketch (Caddy syntax):
+2. Start the engine. Replace `https://example.com` with the exact HTTPS
+   origin of your portal. The engine can stay on its default loopback address
+   because Caddy runs on the same host.
 
-   ```caddy
-   example.com {
-     handle /capabilities /metrics /screenshot.png /input /clipboard /grants/* /stream /control {
-       reverse_proxy 127.0.0.1:8080
-     }
-     handle {
-       root * dist
-       file_server
-     }
-   }
+   ```sh
+   screen-relay up -d --public https://example.com
    ```
 
-3. Open the portal, choose "quick connect", and paste the session token
-   shown by `screen-relay status` on the host. Tokens are stored only in
-   the browser on your own device; share sessions with the time-limited
-   grant links instead of handing out the session token.
+   The engine accepts the configured origin for browser requests. See
+   [screen-relay's remote access guide](https://screen-relay.dev/docs/remote-access).
+
+### Caddyfile
+
+Replace `example.com` with the same hostname and
+`/absolute/path/to/relay-anywhere/dist` with the absolute path to the build directory.
+
+```caddy
+example.com {
+	@engine path /capabilities /metrics /screenshot.png /input /clipboard /grants/* /stream /control
+	handle @engine {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle {
+		root * /absolute/path/to/relay-anywhere/dist
+		file_server
+	}
+}
+```
+
+Validate the Caddyfile with `caddy validate --config Caddyfile --adapter caddyfile`
+before reloading Caddy. Preserve the browser's `Origin`, `Authorization`
+and WebSocket subprotocol headers when adding any proxy in front of Caddy.
+
+Open the portal, select **添加会话** (Add session), leave the engine address
+empty and enter the session token shown by `screen-relay status --show-token`.
+The portal stores the token in the current browser profile. Use a temporary
+grant from the session details when sharing access. A recipient with a viewing
+grant can see the desktop. A recipient with a control grant can also request
+control.
+
+## Cross-origin portal (form B)
+
+When the portal uses a different origin, set the engine address when adding a
+session. The engine must allow the portal origin for a session-token WebSocket.
+Browser access to engine HTTP endpoints is subject to the engine's CORS policy.
+The portal can still open the Viewer to attempt a WebSocket connection when
+HTTP probing is unavailable. Issue temporary links through the same-origin
+deployment.
 
 ## Relationship to screen-relay
 

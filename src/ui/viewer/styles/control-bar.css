@@ -1,0 +1,116 @@
+.control-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: var(--pill);
+  background: var(--float);
+  border: 1.5px solid var(--border);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transform: translateX(-50%);
+  transition:
+    opacity 200ms,
+    transform 220ms var(--t);
+}
+.viewer:not([data-state='control']) .control-bar {
+  display: none !important;
+}
+.key {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 32px;
+  min-width: 38px;
+  padding: 0 11px;
+  border-radius: var(--pill);
+  border: 0;
+  background: var(--surface-muted);
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    transform var(--t),
+    background 160ms,
+    color 160ms;
+}
+.key:hover {
+  background: var(--surface-hover);
+  color: var(--accent);
+}
+.key:active {
+  transform: scale(0.88);
+}
+.key svg.i {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.4;
+}
+.key--mod[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.key--mod[data-locked='true'] {
+  background: var(--accent);
+  color: var(--accent-fg);
+  box-shadow: none;
+}
+.key--mod[data-locked='true']::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.key--round {
+  min-width: 32px;
+  width: 32px;
+  padding: 0;
+}
+.control-bar__sep {
+  width: 1.5px;
+  height: 20px;
+  margin: 0 2px;
+  border-radius: 1px;
+  background: var(--border);
+}
+.control-bar__keys {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  overflow: hidden;
+  transition:
+    max-width 240ms var(--t),
+    opacity 200ms;
+  max-width: 700px;
+}
+.control-bar.is-collapsed .control-bar__keys,
+.control-bar.is-collapsed .control-bar__sep {
+  max-width: 0;
+  opacity: 0;
+  margin: 0;
+}
+.control-bar.is-collapsed .control-bar__sep {
+  display: none;
+}
+.control-bar--mobile {
+  display: none;
+}
+.viewer.is-idle .control-bar--pc {
+  opacity: 0.55;
+}
+.viewer.is-idle .control-bar--pc:hover {
+  opacity: 1;
+}
