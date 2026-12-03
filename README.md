@@ -24,6 +24,40 @@ Early stage. The first milestone is a verified end-to-end path:
 Further platform work (including additional host targets) is tracked in the
 repository issues as it is scoped.
 
+## Running locally (deployment form A)
+
+Form A is the primary deployment: the portal, the viewer and the engine
+share one origin, so the browser reaches the engine without CORS.
+
+1. Build the static bundle:
+
+   ```sh
+   npm install
+   npm run build   # output in dist/
+   ```
+
+2. Put one reverse proxy in front: engine endpoints
+   (`/capabilities`, `/metrics`, `/screenshot.png`, `/input`, `/clipboard`,
+   `/grants/*`, and the WebSocket paths `/stream` and `/control`) go to the
+   engine; everything else serves `dist/`. Sketch (Caddy syntax):
+
+   ```caddy
+   example.com {
+     handle /capabilities /metrics /screenshot.png /input /clipboard /grants/* /stream /control {
+       reverse_proxy 127.0.0.1:8080
+     }
+     handle {
+       root * dist
+       file_server
+     }
+   }
+   ```
+
+3. Open the portal, choose "quick connect", and paste the session token
+   shown by `screen-relay status` on the host. Tokens are stored only in
+   the browser on your own device; share sessions with the time-limited
+   grant links instead of handing out the session token.
+
 ## Relationship to screen-relay
 
 relay-anywhere is an independent companion project. It reuses the
