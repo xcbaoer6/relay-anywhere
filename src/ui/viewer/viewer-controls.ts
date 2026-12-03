@@ -88,6 +88,7 @@ export class ViewerControls {
     for (const button of this.stickyButtons) {
       button.addEventListener('click', () => {
         this.input.toggleSticky(HID_KEYS[button.dataset.mod ?? button.dataset.sticky!]!);
+        this.focusStage();
       });
     }
     for (const button of all(this.root, '[data-open-keys]')) {
@@ -99,6 +100,7 @@ export class ViewerControls {
         this.keys.writeCmdAsCtrl(on);
         this.input.setCmdAsCtrl(on);
         this.refreshCmdSwitch();
+        this.focusStage();
       });
     }
     find(this.root, '[data-open-clip]').addEventListener('click', () =>
