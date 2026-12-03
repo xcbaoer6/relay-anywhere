@@ -1,0 +1,194 @@
+/* Five-way touch joystick: game-pad glass pad, translucent at rest, solid
+   while a thumb is on it. Shown only on coarse pointers; the viewer state
+   system additionally gates it to the controlling state. */
+ra-viewer-joystick {
+  position: absolute;
+  left: 18px;
+  bottom: 92px;
+  z-index: 24;
+  width: 136px;
+  height: 136px;
+  display: none;
+  opacity: 0.62;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 220ms ease;
+}
+@media (pointer: coarse) {
+  ra-viewer-joystick {
+    display: block;
+  }
+}
+ra-viewer-joystick.is-engaged {
+  opacity: 0.97;
+}
+.viewer.is-idle ra-viewer-joystick {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.joy-base {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 32% 26%, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0) 46%),
+    radial-gradient(circle at 50% 118%, rgb(0 0 0 / 0.22), rgb(0 0 0 / 0) 55%),
+    color-mix(in srgb, var(--surface) 58%, transparent);
+  border: 1px solid rgb(255 255 255 / 0.38);
+  box-shadow:
+    0 10px 26px rgb(10 6 30 / 0.38),
+    0 2px 6px rgb(10 6 30 / 0.25),
+    inset 0 1px 2px rgb(255 255 255 / 0.55),
+    inset 0 -8px 16px rgb(20 12 50 / 0.18);
+  backdrop-filter: blur(10px) saturate(1.35);
+  -webkit-backdrop-filter: blur(10px) saturate(1.35);
+}
+[data-theme='dark'] .joy-base {
+  border-color: rgb(255 255 255 / 0.16);
+  box-shadow:
+    0 10px 26px rgb(0 0 0 / 0.55),
+    0 2px 6px rgb(0 0 0 / 0.4),
+    inset 0 1px 2px rgb(255 255 255 / 0.22),
+    inset 0 -8px 16px rgb(0 0 0 / 0.35);
+}
+
+/* Etched guide ring between the arrows and the cap. */
+.joy-ring {
+  position: absolute;
+  inset: 21%;
+  border-radius: 50%;
+  border: 1.5px solid color-mix(in srgb, var(--text-2) 26%, transparent);
+  box-shadow:
+    inset 0 1px 3px rgb(20 12 50 / 0.16),
+    0 1px 1px rgb(255 255 255 / 0.25);
+  pointer-events: none;
+}
+
+.joy-arrow {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  color: var(--text-2);
+  opacity: 0.85;
+  pointer-events: none;
+  transition:
+    color 140ms,
+    opacity 140ms,
+    transform 140ms,
+    filter 140ms;
+}
+.joy-arrow svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.joy-arrow--up {
+  top: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.joy-arrow--right {
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%) rotate(90deg);
+}
+.joy-arrow--down {
+  bottom: 5px;
+  left: 50%;
+  transform: translateX(-50%) rotate(180deg);
+}
+.joy-arrow--left {
+  left: 5px;
+  top: 50%;
+  transform: translateY(-50%) rotate(270deg);
+}
+ra-viewer-joystick[data-dir='up'] .joy-arrow--up,
+ra-viewer-joystick[data-dir='down'] .joy-arrow--down,
+ra-viewer-joystick[data-dir='left'] .joy-arrow--left,
+ra-viewer-joystick[data-dir='right'] .joy-arrow--right {
+  color: var(--accent);
+  opacity: 1;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 65%, transparent));
+}
+ra-viewer-joystick[data-dir='up'] .joy-arrow--up {
+  transform: translateX(-50%) scale(1.22);
+}
+ra-viewer-joystick[data-dir='down'] .joy-arrow--down {
+  transform: translateX(-50%) rotate(180deg) scale(1.22);
+}
+ra-viewer-joystick[data-dir='left'] .joy-arrow--left {
+  transform: translateY(-50%) rotate(270deg) scale(1.22);
+}
+ra-viewer-joystick[data-dir='right'] .joy-arrow--right {
+  transform: translateY(-50%) rotate(90deg) scale(1.22);
+}
+
+/* The cap: a raised glass dome; leans toward the held direction, sinks when
+   the center is pressed. */
+.joy-cap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 45%;
+  height: 45%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background:
+    radial-gradient(circle at 34% 28%, rgb(255 255 255 / 0.85), rgb(255 255 255 / 0) 52%),
+    radial-gradient(circle at 50% 120%, rgb(20 12 50 / 0.2), rgb(0 0 0 / 0) 58%),
+    color-mix(in srgb, var(--surface) 82%, var(--accent-soft));
+  border: 1px solid rgb(255 255 255 / 0.45);
+  box-shadow:
+    0 5px 12px rgb(10 6 30 / 0.35),
+    inset 0 1.5px 3px rgb(255 255 255 / 0.65),
+    inset 0 -4px 8px rgb(20 12 50 / 0.16);
+  pointer-events: none;
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease;
+}
+[data-theme='dark'] .joy-cap {
+  border-color: rgb(255 255 255 / 0.2);
+  box-shadow:
+    0 5px 12px rgb(0 0 0 / 0.5),
+    inset 0 1.5px 3px rgb(255 255 255 / 0.28),
+    inset 0 -4px 8px rgb(0 0 0 / 0.3);
+}
+ra-viewer-joystick[data-dir='up'] .joy-cap {
+  transform: translate(-50%, calc(-50% - 4px));
+}
+ra-viewer-joystick[data-dir='down'] .joy-cap {
+  transform: translate(-50%, calc(-50% + 4px));
+}
+ra-viewer-joystick[data-dir='left'] .joy-cap {
+  transform: translate(calc(-50% - 4px), -50%);
+}
+ra-viewer-joystick[data-dir='right'] .joy-cap {
+  transform: translate(calc(-50% + 4px), -50%);
+}
+ra-viewer-joystick.is-center-down .joy-cap {
+  transform: translate(-50%, -50%) scale(0.92);
+  box-shadow:
+    0 2px 5px rgb(10 6 30 / 0.3),
+    inset 0 1px 2px rgb(255 255 255 / 0.5),
+    inset 0 -2px 5px rgb(20 12 50 / 0.2);
+}
+
+@container v (max-height: 480px) {
+  ra-viewer-joystick {
+    width: 112px;
+    height: 112px;
+    left: 12px;
+    bottom: 54px;
+  }
+  .joy-arrow {
+    width: 18px;
+    height: 18px;
+  }
+}

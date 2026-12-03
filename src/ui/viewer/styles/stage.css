@@ -151,3 +151,47 @@
 .viewer.is-idle .banner {
   top: 12px;
 }
+
+/* Portrait nudge on touch devices: suggests landscape, never blocks input,
+   disappears on its own in landscape (orientation media query). */
+.rotate-hint {
+  display: none;
+}
+@media (orientation: portrait) and (pointer: coarse) {
+  .rotate-hint:not(.is-dismissed) {
+    display: flex;
+    position: absolute;
+    top: 64px;
+    left: 50%;
+    z-index: 16;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 6px 6px 14px;
+    border-radius: var(--pill);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    color: var(--text);
+    font-size: var(--fs-sm);
+    font-weight: 700;
+    white-space: nowrap;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+  .rotate-hint button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--surface-muted);
+    color: var(--text-2);
+    pointer-events: auto;
+    cursor: pointer;
+  }
+  .rotate-hint button svg.i {
+    width: 12px;
+    height: 12px;
+  }
+}

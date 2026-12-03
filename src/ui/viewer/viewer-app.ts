@@ -8,6 +8,7 @@ import symbols from '../shared/symbols.html?raw';
 import { bindTheme } from '../shared/theme.js';
 import { ViewerControls } from './viewer-controls.js';
 import { ViewerInputController } from './viewer-input.js';
+import { ViewerJoystick } from './viewer-joystick.js';
 import { ViewerStage } from './viewer-stage.js';
 import shell from './viewer.html?raw';
 import inputControls from './input-controls.html?raw';
@@ -25,6 +26,9 @@ export class ViewerApp extends HTMLElement {
   private input!: ViewerInputController;
   private controls!: ViewerControls;
   private stage!: ViewerStage;
+  private joystick!: ViewerJoystick;
+  /** Shared cursor position: direct touch and the joystick both write here. */
+  private cursorPos = { x: 0.5, y: 0.5 };
   private viewer!: HTMLElement;
   private idleTimer = 0;
   private metricsTimer = 0;
@@ -52,8 +56,32 @@ export class ViewerApp extends HTMLElement {
       this.stage.focusStage(),
     );
     this.controls.update(false);
-    this.stage.onGesture = (gesture) => this.input.gesture(gesture);
+    this.stage.onGesture = (gesture) => {
+      if (gesture.kind !== 'wheel' && gesture.x !== undefined && gesture.y !== undefined) {
+        this.cursorPos = { x: gesture.x, y: gesture.y };
+      }
+      this.input.gesture(gesture);
+    };
     this.stage.onCancel = () => this.releaseInput();
+    const joystick = find(this, 'ra-viewer-joystick');
+    if (!(joystick instanceof ViewerJoystick)) throw new Error('Viewer joystick is unavailable');
+    this.joystick = joystick;
+    this.joystick.onMove = (dx, dy) => {
+      this.cursorPos = {
+        x: Math.max(0, Math.min(1, this.cursorPos.x + dx)),
+        y: Math.max(0, Math.min(1, this.cursorPos.y + dy)),
+      };
+      this.input.gesture({ kind: 'move', ...this.cursorPos, discrete: false });
+    };
+    this.joystick.onAction = (action) => {
+      const { x, y } = this.cursorPos;
+      const button = action === 'right-click' ? 3 : 1;
+      this.input.gesture({ kind: 'down', button, x, y, discrete: true });
+      this.input.gesture({ kind: 'up', button, x, y, discrete: true });
+    };
+    find(this, '[data-dismiss-rotate]').addEventListener('click', () => {
+      find(this, '.rotate-hint').classList.add('is-dismissed');
+    });
     this.bind();
     const decoder = deps.createDecoder(this.stage.canvas);
     if (!decoder) {
@@ -163,6 +191,7 @@ export class ViewerApp extends HTMLElement {
     }[state.status];
     this.viewer.dataset.state = frame;
     this.stage.canInput = state.status === 'controlling';
+    this.joystick.enabled = state.status === 'controlling';
     this.stage.canvas.tabIndex = this.stage.canInput ? 0 : -1;
     this.controls.update(this.stage.canInput);
     if (frame === 'ended' || frame === 'closed' || frame === 'failed')

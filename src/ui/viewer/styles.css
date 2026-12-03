@@ -3,6 +3,7 @@
 @import './styles/states.css';
 @import './styles/viewer-topbar.css';
 @import './styles/stage.css';
+@import './styles/joystick.css';
 @import './styles/control-bar.css';
 @import './styles/text-input-panel.css';
 @import './styles/clipboard-panel.css';
