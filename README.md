@@ -185,6 +185,17 @@ screen-relay protocol and interoperates with upstream screen-relay, which is
 licensed under Apache-2.0 by Vercel Labs. This project is not affiliated with
 or endorsed by Vercel.
 
+## Legal Notice and Terms of Use
+
+1. **Permitted use only.** This software may be used solely for providing remote assistance to your own family members, and for personal study and research. All other uses are prohibited, including, without limitation, any commercial use and any provision of services to the public or to third parties.
+2. **No commercial use.** No commercial use of this software or of any derivative work is permitted without the prior written authorization of the copyright holder (Sift Bao).
+3. **Regional restriction.** This software is not provided in mainland China. No individual or organization located in mainland China may download, install, copy, or use this software.
+4. **No warranty.** This software is provided "as is", without warranties of any kind, express or implied, including, without limitation, warranties of merchantability, fitness for a particular purpose, and non-infringement.
+5. **Limitation of liability.** You use this software entirely at your own risk. In no event shall the copyright holder or any contributor be liable for any loss or damage arising from the use of or inability to use this software, including, without limitation, loss of data, damage to equipment, economic loss, and any direct, indirect, incidental, special, or consequential damages.
+6. **Termination.** Any breach of the above terms terminates all rights granted to you automatically. You must cease all use immediately and destroy all copies in your possession.
+
+By downloading, installing, or using this software, you acknowledge that you have read and agree to all of the above terms.
+
 ## License — AGPLv3 + dual licensing
 
 relay-anywhere is Copyright (C) 2026 Sift Bao (xcbaoer6).
