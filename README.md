@@ -24,6 +24,58 @@ Early stage. The first milestone is a verified end-to-end path:
 Further platform work (including additional host targets) is tracked in the
 repository issues as it is scoped.
 
+## Quick start — working in about 10 minutes
+
+You need three things: a **host** machine whose desktop will be controlled
+(a Linux VM, sandbox or container, or a Mac/Windows PC), the
+[screen-relay](https://github.com/vercel-labs/screen-relay) engine on that
+host, and **any browser** on the side doing the controlling. No client app
+to install, no account to create.
+
+1. **Start the desktop session on the host.** Install screen-relay by
+   following its own guide, then start it. For now, start it plainly —
+   you will restart it with its public address in step 3:
+
+   ```sh
+   screen-relay up -d
+   screen-relay status --show-token   # note the session token
+   ```
+
+2. **Build the portal** (on the host, or anywhere, then copy `dist/`
+   to the host). Use the current Node.js LTS:
+
+   ```sh
+   npm ci
+   npm run build
+   ```
+
+3. **Serve the portal and the engine from one address.** This is the
+   one step that matters most: the portal page and the engine must
+   share a single HTTPS origin, or the browser will not let the page
+   fully talk to the engine (watching may work; control and share
+   links will not). The Caddy setup in
+   [Same-origin deployment (form A)](#same-origin-deployment-form-a)
+   below does exactly this. Restart the engine with that address:
+
+   ```sh
+   screen-relay down
+   screen-relay up -d --public https://example.com
+   ```
+
+4. **Open the portal and add the session.** Go to your address, choose
+   **添加会话** (Add session), leave the engine address empty (same
+   origin), paste the token from step 1, and connect. You should see
+   the live desktop; click into it to take control.
+
+5. **Letting someone else in?** Open the session details and issue a
+   temporary grant link instead of sharing your token. A viewing grant
+   lets the recipient watch; a control grant also lets them take over.
+   Grants expire on their own and can be revoked at any time.
+
+Host has no public address, or you want to reach it from outside your
+network? Pick one of the two [remote access recipes](#remote-access-recipes)
+below — they change how the address in step 3 is reached, nothing else.
+
 ## Same-origin deployment (form A)
 
 The portal, viewer and engine share one HTTPS origin. This is the primary
@@ -85,6 +137,32 @@ Browser access to engine HTTP endpoints is subject to the engine's CORS policy.
 The portal can still open the Viewer to attempt a WebSocket connection when
 HTTP probing is unavailable. Issue temporary links through the same-origin
 deployment.
+
+## Remote access recipes
+
+relay-anywhere only ever talks to an engine **address** — it does not
+care how that address becomes reachable. If the host sits behind NAT or
+on a network you do not control, use one of these two tunnels. Both keep
+the full same-origin setup above; they only change what carries the
+traffic, so nothing is degraded either way.
+
+| Route | Pick it when | Who can open the address | Ready-made config |
+| --- | --- | --- | --- |
+| Cloudflare Tunnel | You want a stable public link you can bookmark and send to other people | Anyone with the link (the token and grants still guard the desktop) | [`deploy/examples/cloudflare-tunnel/`](deploy/examples/cloudflare-tunnel/) |
+| Tailscale | Only you and your own devices should ever reach the desktop | Devices signed in to your tailnet — nothing is exposed to the public internet | [`deploy/examples/tailscale/`](deploy/examples/tailscale/) |
+
+- **Cloudflare Tunnel** — `cloudflared` on the host dials out to
+  Cloudflare and maps your hostname onto the local portal+engine
+  origin. No inbound ports, address stays the same, grant links keep
+  working. A no-account quick tunnel exists for one-off trials. Steps
+  and config: the README inside the folder above.
+- **Tailscale** — the host joins your private tailnet and Tailscale
+  Serve publishes the same origin under the host's tailnet name, with
+  HTTPS. Safest option, but every viewing device (including anyone you
+  send a grant link to) must run Tailscale and be signed in — a portal
+  opened from the public internet cannot reach tailnet addresses.
+  Steps, config and this warning in full: the README inside the folder
+  above.
 
 ## Relationship to screen-relay
 
