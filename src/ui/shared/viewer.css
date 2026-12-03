@@ -109,6 +109,11 @@ ra-viewer .v-sheet {
 }
 ra-viewer .v-sheet textarea { width: 100%; min-height: 90px; resize: vertical; }
 ra-viewer .v-sheet h3 { margin: 0; font-size: 14px; }
+@media (max-width: 560px) {
+  ra-viewer .v-topbar { flex-wrap: nowrap; overflow-x: auto; gap: 6px; }
+  ra-viewer .v-topbar .title { display: none; }
+  ra-viewer .v-topbar button { padding: 6px 8px; white-space: nowrap; }
+}
 ra-viewer .v-connecting {
   position: absolute;
   inset: 0;
