@@ -65,10 +65,12 @@ Cloudflare Tunnel route instead.
    you use the file.
 
 6. **On a viewing device (Tailscale running), open
-   `https://desktop.example-tailnet.ts.net`.** Add the session in the
-   portal: leave the engine address empty (same origin) and paste the
-   token from `screen-relay status --show-token`. Connect — you
-   should see the live desktop.
+   `https://desktop.example-tailnet.ts.net/#token=<token>`,** with the
+   token from `screen-relay status --show-token`. The portal registers
+   this origin's engine as its local session automatically; afterwards
+   the plain address opens the same session list in that browser.
+   Connect — you should see the live desktop. (Adding the session by
+   hand with **添加会话**, engine address left empty, works too.)
 
 ## Notes
 

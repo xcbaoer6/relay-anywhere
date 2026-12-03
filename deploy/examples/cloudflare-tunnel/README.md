@@ -59,10 +59,14 @@ Cloudflare. Both are free for this use.
    cloudflared tunnel run relay-desktop
    ```
 
-6. **Open `https://desktop.example.com` in any browser.** Add the
-   session in the portal: leave the engine address empty (same origin)
-   and paste the token from `screen-relay status --show-token`.
-   Connect — you should see the live desktop.
+6. **Open the portal link in any browser:**
+   `https://desktop.example.com/#token=<token>`, with the token from
+   `screen-relay status --show-token`. The portal registers this
+   origin's engine as its local session automatically; afterwards the
+   plain address (no fragment) opens the same session list in that
+   browser. Connect — you should see the live desktop. (Adding the
+   session by hand with **添加会话**, engine address left empty, works
+   too.)
 
 ## Just trying it out? Use a quick tunnel instead
 
@@ -80,6 +84,12 @@ engine with that exact address so the origins line up:
 screen-relay down
 screen-relay up -d --public https://<words>.trycloudflare.com
 ```
+
+Then open `https://<words>.trycloudflare.com/#token=<token>` — the
+portal registers the local session on first open, so the session list
+is never empty on a fresh browser. The fragment is part of the
+credential: anyone holding the full link holds the token, so share
+the plain address plus a grant link instead when letting others in.
 
 Quick tunnels have no uptime guarantee; use a named tunnel (above) for
 anything you rely on.

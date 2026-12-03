@@ -20,14 +20,21 @@ export class BrowserSessionRegistry implements SessionRegistry {
   ) {}
 
   async register(form: FormData): Promise<StoredSession> {
-    const token = textField(form, 'token');
+    return this.create(textField(form, 'label'), textField(form, 'engineUrl'), textField(form, 'token'));
+  }
+
+  async registerLocal(token: string): Promise<StoredSession> {
+    return this.create('本机会话', '', token.trim());
+  }
+
+  private async create(label: string, engineUrl: string, token: string): Promise<StoredSession> {
     if (!isSessionToken(token)) {
       throw new SessionRegistrationError('token', '请输入 64 位十六进制会话令牌');
     }
     const session: StoredSession = {
       id: crypto.randomUUID(),
-      label: textField(form, 'label') || '未命名会话',
-      engineUrl: normalizeEngineOrigin(textField(form, 'engineUrl')),
+      label: label || '未命名会话',
+      engineUrl: normalizeEngineOrigin(engineUrl),
       scope: 'full',
       lastUsedAt: Date.now(),
       favorite: false,

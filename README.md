@@ -62,10 +62,14 @@ to install, no account to create.
    screen-relay up -d --public https://example.com
    ```
 
-4. **Open the portal and add the session.** Go to your address, choose
-   **添加会话** (Add session), leave the engine address empty (same
-   origin), paste the token from step 1, and connect. You should see
-   the live desktop; click into it to take control.
+4. **Open the portal and add the session.** Append the token from
+   step 1 to your address as a fragment — `https://example.com/#token=<token>`
+   — and open it: the portal registers this origin's engine as its
+   local session automatically, and the plain address keeps working
+   in that browser from then on. (Equivalently, open the plain address
+   and choose **添加会话** (Add session), leave the engine address
+   empty (same origin) and paste the token by hand.) Connect — you
+   should see the live desktop; click into it to take control.
 
 5. **Letting someone else in?** Open the session details and issue a
    temporary grant link instead of sharing your token. A viewing grant
@@ -122,9 +126,13 @@ Validate the Caddyfile with `caddy validate --config Caddyfile --adapter caddyfi
 before reloading Caddy. Preserve the browser's `Origin`, `Authorization`
 and WebSocket subprotocol headers when adding any proxy in front of Caddy.
 
-Open the portal, select **添加会话** (Add session), leave the engine address
-empty and enter the session token shown by `screen-relay status --show-token`.
-The portal stores the token in the current browser profile. Use a temporary
+Open the portal with the session token appended as a fragment —
+`https://<your-origin>/#token=<token>`, the token shown by
+`screen-relay status --show-token` — and the portal registers the
+co-located engine as its local session automatically. (Selecting
+**添加会话** (Add session), leaving the engine address empty and typing
+the token by hand does the same thing.) The portal stores the token in
+the current browser profile. Use a temporary
 grant from the session details when sharing access. A recipient with a viewing
 grant can see the desktop. A recipient with a control grant can also request
 control.

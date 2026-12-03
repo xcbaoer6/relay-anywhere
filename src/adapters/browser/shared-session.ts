@@ -19,6 +19,22 @@ export function sharedSessionLink(token: string, scope: GrantScope): string {
   return url.href;
 }
 
+/**
+ * A portal link may carry the co-located engine's session token in its
+ * hash (`#token=…`, no scope — grant links always carry one). Consuming
+ * it registers that engine as the portal's local session, so a fresh
+ * browser opening the link lands on a working session list instead of
+ * an empty portal. Returns null when the URL carries no such token.
+ */
+export function takePortalLinkToken(url = new URL(location.href)): string | null {
+  const hash = new URLSearchParams(url.hash.slice(1));
+  if (!hash.has('token') || hash.has('scope')) return null;
+  const token = hash.get('token');
+  if (!token || hash.getAll('token').length !== 1 || !isSessionToken(token)) return null;
+  history.replaceState(history.state, '', url.pathname + url.search);
+  return token;
+}
+
 export async function resolveSharedSession(
   vault: CredentialVault,
   url = new URL(location.href),

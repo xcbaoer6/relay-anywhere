@@ -19,6 +19,8 @@ export interface SessionStore {
 
 export interface SessionRegistry {
   register(form: FormData): Promise<StoredSession>;
+  /** Register the engine that shares the portal's own origin (form A). */
+  registerLocal(token: string): Promise<StoredSession>;
   remove(session: StoredSession): Promise<void>;
 }
 
