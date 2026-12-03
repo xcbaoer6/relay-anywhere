@@ -9,3 +9,5 @@
 /AGENTS.md
 /ARCHITECTURE.md
 debug/*
+node_modules/
+dist/
