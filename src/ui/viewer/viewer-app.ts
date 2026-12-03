@@ -1,3 +1,4 @@
+import { PointerPosition } from '../../core/input/pointer-position.js';
 import { ViewerSession } from '../../core/session/viewer-session.js';
 import { initialState, type MachineState } from '../../core/session/session-machine.js';
 import type { FrameDecoder } from '../../ports/frame-decoder.js';
@@ -29,8 +30,9 @@ export class ViewerApp extends HTMLElement {
   private controls!: ViewerControls;
   private stage!: ViewerStage;
   private joystick!: ViewerJoystick;
-  /** Shared cursor position: direct touch and the joystick both write here. */
-  private cursorPos = { x: 0.5, y: 0.5 };
+  /** Shared pointer position: stage gestures and the joystick both write
+   * here (core state); the stage overlay renders it from here. */
+  private pointer = new PointerPosition();
   private viewer!: HTMLElement;
   private idleTimer = 0;
   private metricsTimer = 0;
@@ -60,7 +62,7 @@ export class ViewerApp extends HTMLElement {
     this.controls.update(false);
     this.stage.onGesture = (gesture) => {
       if (gesture.kind !== 'wheel' && gesture.x !== undefined && gesture.y !== undefined) {
-        this.cursorPos = { x: gesture.x, y: gesture.y };
+        if (this.pointer.set(gesture.x, gesture.y, gesture.origin)) this.syncCursor();
       }
       this.input.gesture(gesture);
     };
@@ -69,17 +71,14 @@ export class ViewerApp extends HTMLElement {
     if (!(joystick instanceof ViewerJoystick)) throw new Error('Viewer joystick is unavailable');
     this.joystick = joystick;
     this.joystick.onMove = (dx, dy) => {
-      this.cursorPos = {
-        x: Math.max(0, Math.min(1, this.cursorPos.x + dx)),
-        y: Math.max(0, Math.min(1, this.cursorPos.y + dy)),
-      };
-      this.input.gesture({ kind: 'move', ...this.cursorPos, discrete: false });
+      if (this.pointer.translate(dx, dy, 'virtual')) this.syncCursor();
+      this.input.gesture({ kind: 'move', ...this.pointer.position, origin: 'virtual', discrete: false });
     };
     this.joystick.onAction = (action) => {
-      const { x, y } = this.cursorPos;
+      const { x, y } = this.pointer.position;
       const button = action === 'right-click' ? 3 : 1;
-      this.input.gesture({ kind: 'down', button, x, y, discrete: true });
-      this.input.gesture({ kind: 'up', button, x, y, discrete: true });
+      this.input.gesture({ kind: 'down', button, x, y, origin: 'virtual', discrete: true });
+      this.input.gesture({ kind: 'up', button, x, y, origin: 'virtual', discrete: true });
     };
     find(this, '[data-dismiss-rotate]').addEventListener('click', () => {
       find(this, '.rotate-hint').classList.add('is-dismissed');
@@ -175,6 +174,12 @@ export class ViewerApp extends HTMLElement {
       this.viewer.classList.add('is-idle');
     }, 2000);
   };
+
+  /** Push the shared pointer position to the stage's cursor overlay. */
+  private syncCursor(): void {
+    const { x, y } = this.pointer.position;
+    this.stage.renderPointer(x, y, this.pointer.origin);
+  }
 
   private releaseInput(): void {
     this.input?.releaseAll();

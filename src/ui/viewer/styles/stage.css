@@ -33,6 +33,19 @@
   filter: grayscale(0.7) brightness(0.6);
 }
 
+/* Virtual-pointer cursor overlay: positioned by transform from the
+   shared pointer position; hidden while a real pointer drives (the CSS
+   cursor renders then) and whenever input is disabled. */
+.stage-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  will-change: transform;
+}
+
 .overlay {
   position: absolute;
   inset: 0;
