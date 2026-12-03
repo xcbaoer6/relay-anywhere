@@ -1,0 +1,71 @@
+// The host capability surface. core and UI depend only on this interface;
+// each controlled-host kind (screen-relay today, others later) ships an
+// adapter implementing it. See ARCHITECTURE.md for the capability matrix.
+import type { FrameMessage, CursorMessage } from '../core/protocol/nsl1.js';
+import type { InputEvent } from '../core/protocol/input-records.js';
+
+/** A stored session: engine endpoint plus the scope its credential carries. */
+export interface SessionRef {
+  id: string;
+  /** '' means same origin (deployment form A); absolute URL for form B. */
+  engineUrl: string;
+  scope: 'full' | 'watch' | 'control';
+}
+
+export interface SessionProbe {
+  reachable: boolean;
+  latencyMs?: number;
+  width?: number;
+  height?: number;
+  /** Structured reason when unreachable (TransportErrorKind). */
+  reason?: string;
+}
+
+export interface SnapshotRef {
+  url: string;
+  width: number;
+  height: number;
+  takenAt: number;
+}
+
+/** view = frames only; clipboard = frames + clipboard notices (may hold
+ *  input); claim = frames + input takeover. Path legality verified in M1:
+ *  there is no view+clipboard combination. */
+export type StreamMode = 'view' | 'clipboard' | 'claim';
+
+export interface StreamEvents {
+  onOpen(): void;
+  onFrame(frame: FrameMessage): void;
+  onCursor(cursor: CursorMessage): void;
+  onClipboardNotice(): void;
+  onClose(code: number, reason: string): void;
+}
+
+export interface StreamHandle {
+  sendAck(generation: number, sequence: number): void;
+  /** One NSL1 input message per record (the engine's stream input shape). */
+  sendInputRecords(records: readonly Uint8Array[]): void;
+  close(): void;
+}
+
+export interface ControlHandle {
+  readonly width: number;
+  readonly height: number;
+  /** Resolves when the engine acknowledges the event (status 0). */
+  sendInput(event: InputEvent): Promise<void>;
+  close(): void;
+}
+
+export type HostFeature = 'grants' | 'clipboard' | 'metrics';
+
+export interface HostTransport {
+  probe(session: SessionRef): Promise<SessionProbe>;
+  getSnapshot(session: SessionRef): Promise<SnapshotRef>;
+  openStream(session: SessionRef, mode: StreamMode, events: StreamEvents): StreamHandle;
+  /** Batched input over HTTP (records = concatenated 16-byte records). */
+  sendInput(session: SessionRef, records: Uint8Array): Promise<void>;
+  connectControl(session: SessionRef): Promise<ControlHandle>;
+  readClipboard(session: SessionRef): Promise<string>;
+  writeClipboard(session: SessionRef, text: string): Promise<void>;
+  supports(feature: HostFeature): boolean;
+}
