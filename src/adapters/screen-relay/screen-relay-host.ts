@@ -18,11 +18,7 @@ interface Capabilities {
 }
 
 export class ScreenRelayHost implements HostTransport, GrantService {
-  constructor(
-    private readonly vault: CredentialVault,
-    /** Resolves a session's engine base ('' = same origin) for grant calls. */
-    private readonly resolveEngineUrl: (sessionId: string) => string = () => '',
-  ) {}
+  constructor(private readonly vault: CredentialVault) {}
 
   private async token(session: SessionRef): Promise<string> {
     const token = await this.vault.get(session.id);
@@ -83,9 +79,9 @@ export class ScreenRelayHost implements HostTransport, GrantService {
         if (inner) inner.sendAck(generation, sequence);
         else pendingAcks.push([generation, sequence]);
       },
-      sendInputRecords(records: readonly Uint8Array[]) {
+      sendInputBatch(batch: Uint8Array) {
         if (!inner) throw new TransportError('network', 'Stream is not open yet');
-        inner.sendInputRecords(records);
+        inner.sendInputBatch(batch);
       },
       close() {
         closed = true;
@@ -134,11 +130,10 @@ export class ScreenRelayHost implements HostTransport, GrantService {
   }
 
   // GrantService -------------------------------------------------------------
-  async issue(sessionId: string, scope: 'watch' | 'control'): Promise<Grant> {
-    const token = await this.vault.get(sessionId);
-    if (!token) throw new TransportError('unauthorized', 'No token stored for this session');
+  async issue(session: SessionRef, scope: 'watch' | 'control'): Promise<Grant> {
+    const token = await this.token(session);
     // M1-verified: an empty JSON body yields the engine default TTL (max).
-    const response = await engineFetch(this.resolveEngineUrl(sessionId), `/grants/${scope}`, token, {
+    const response = await engineFetch(session.engineUrl, `/grants/${scope}`, token, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: '{}',
@@ -149,9 +144,8 @@ export class ScreenRelayHost implements HostTransport, GrantService {
     return { id: body.id, token: body.token, scope: body.scope, expiresInSeconds: body.expires_in };
   }
 
-  async revoke(sessionId: string, grantId: string): Promise<void> {
-    const token = await this.vault.get(sessionId);
-    if (!token) throw new TransportError('unauthorized', 'No token stored for this session');
-    await engineFetch(this.resolveEngineUrl(sessionId), `/grants/${encodeURIComponent(grantId)}`, token, { method: 'DELETE' });
+  async revoke(session: SessionRef, grantId: string): Promise<void> {
+    const token = await this.token(session);
+    await engineFetch(session.engineUrl, `/grants/${encodeURIComponent(grantId)}`, token, { method: 'DELETE' });
   }
 }

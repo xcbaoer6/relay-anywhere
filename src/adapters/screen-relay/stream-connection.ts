@@ -63,16 +63,16 @@ export function openStreamConnection(
         socket.send(encodeAck(gen, seq));
       }
     },
-    sendInputRecords(records) {
+    sendInputBatch(batch) {
       if (socket.readyState !== WebSocket.OPEN) {
         throw new TransportError('network', 'Stream is not open');
       }
       if (generation === 0) {
         throw new TransportError('protocol', 'Stream generation unknown: no frame received yet');
       }
-      for (const record of records) {
+      for (let offset = 0; offset + 16 <= batch.byteLength; offset += 16) {
         sequence += 1;
-        socket.send(encodeMessage(MessageType.Input, generation, sequence, record));
+        socket.send(encodeMessage(MessageType.Input, generation, sequence, batch.subarray(offset, offset + 16)));
       }
     },
     close() {

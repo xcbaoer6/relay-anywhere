@@ -43,8 +43,9 @@ export interface StreamEvents {
 
 export interface StreamHandle {
   sendAck(generation: number, sequence: number): void;
-  /** One NSL1 input message per record (the engine's stream input shape). */
-  sendInputRecords(records: readonly Uint8Array[]): void;
+  /** Concatenated 16-byte records; the adapter emits one NSL1 input
+   *  message per record (the engine's stream input shape). */
+  sendInputBatch(batch: Uint8Array): void;
   close(): void;
 }
 
