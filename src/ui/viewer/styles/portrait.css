@@ -11,8 +11,10 @@
     max-width: none;
     height: 46px;
   }
-  .viewer.is-idle .viewer-topbar {
+  .viewer-topbar.is-orb {
+    opacity: 0;
     transform: translateY(-10px) scale(0.97);
+    pointer-events: none;
   }
   .viewer-topbar__name {
     flex: 0 1 auto;
@@ -46,17 +48,24 @@
   .banner {
     top: 62px;
   }
+  /* The input segment occupies only the middle of the width — its
+     ends stay clear of the two thumb clusters' columns (owner's
+     layout: three segments across the bottom, the segment is the
+     middle one and never spans full width). */
   .control-bar--mobile {
     display: flex;
-    left: 10px;
-    right: 10px;
-    bottom: 12px;
+    left: 24%;
+    right: 29%;
+    bottom: calc(12px + var(--kb-inset, 0px));
     transform: none;
     flex-direction: column;
     align-items: stretch;
     gap: 6px;
     padding: 6px;
     border-radius: 24px;
+  }
+  .control-bar--mobile .keyset .key {
+    font-size: var(--fs-xs);
   }
   .control-bar__row {
     display: flex;
@@ -77,6 +86,11 @@
     height: 36px;
     background: var(--accent);
     color: var(--accent-fg);
+  }
+  .control-bar--mobile.is-orb {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+    pointer-events: none;
   }
   .mtab {
     order: 1;
@@ -107,49 +121,9 @@
     flex: 1;
     gap: 5px;
   }
-  .text-input-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    position: absolute;
-    left: 10px;
-    right: 10px;
-    bottom: 12px;
-    z-index: 30;
-    padding: 10px;
-    border-radius: 24px;
-    background: var(--surface);
-    border: 1.5px solid var(--border);
-    box-shadow: var(--shadow);
-    opacity: 0;
-    transform: translateY(16px) scale(0.97);
-    pointer-events: none;
-    transition:
-      opacity 180ms,
-      transform 220ms var(--t);
-  }
-  .text-input-panel.is-open {
-    opacity: 1;
-    transform: none;
-    pointer-events: auto;
-  }
-  .text-input-panel__head {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-weight: 800;
-    font-size: var(--fs-sm);
-  }
-  .text-input-panel__head .bunny {
-    width: 24px;
-    height: 24px;
-  }
-  .text-input-panel__head span {
-    flex: 1;
-  }
   .clipboard-panel {
     top: auto;
-    bottom: 12px;
+    bottom: calc(12px + var(--kb-inset, 0px));
     left: 10px;
     right: 10px;
     width: auto;

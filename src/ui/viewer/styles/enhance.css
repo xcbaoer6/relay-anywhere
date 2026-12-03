@@ -1,0 +1,64 @@
+/* Enhancement overlay: stacked exactly over the source canvas (the
+   stage keeps its box glued to the canvas box). It never takes pointer
+   events — input keeps landing on the canvas underneath — and it sits
+   below the cursor overlay (z 5) and the pan hint (z 6). */
+.stage-enhance {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+.screen .stage-enhance canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: auto;
+  background: var(--screen);
+  box-shadow: none;
+  touch-action: none;
+}
+
+/* Quality tiers inside the "more" menu. */
+.menu__label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 2px;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--text-3);
+}
+.menu__item .menu__hint {
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-3);
+}
+.menu__item[aria-checked='true'] {
+  color: var(--accent);
+}
+.menu__item[data-enhance-tier] {
+  position: relative;
+}
+.menu__item[aria-checked='true']::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  transform: translateY(-50%);
+}
+.menu__note {
+  margin: 2px 0 4px;
+  padding: 0 10px;
+  max-width: 210px;
+  font-size: var(--fs-xs);
+  line-height: 1.45;
+  color: var(--text-3);
+}

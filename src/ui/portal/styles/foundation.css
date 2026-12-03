@@ -21,7 +21,23 @@ ra-portal {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--bg);
+  /* Soft pastel wash over the base colour — a blush of the accent at
+     the top right and a warm glow down the left edge, so the page
+     reads as a place rather than a grey panel. Both tints come from
+     the tokens, so the dark theme gets the same idea at night-time
+     strength. */
+  background:
+    radial-gradient(
+      560px 300px at 88% -70px,
+      color-mix(in srgb, var(--accent) 15%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      460px 320px at -90px 30%,
+      color-mix(in srgb, var(--warning) 11%, transparent),
+      transparent 70%
+    ),
+    var(--bg);
   overflow: hidden;
   transform: translateZ(0);
 }

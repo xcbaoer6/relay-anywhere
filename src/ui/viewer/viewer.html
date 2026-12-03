@@ -116,8 +116,23 @@
         <svg class="i"><use href="#i-more" /></svg>
       </button>
     </header>
-    <button type="button" class="peek" data-wake aria-label="显示顶栏">
-      <svg class="bunny"><use href="#bunny" /></svg>
+    <button
+      type="button"
+      class="bar-orb bar-orb--top"
+      data-orb="top"
+      data-when="view control taken"
+      aria-label="展开顶栏"
+    >
+      <img class="bunny" src="mascot.webp" alt="" />
+    </button>
+    <button
+      type="button"
+      class="bar-orb bar-orb--bottom"
+      data-orb="bottom"
+      data-when="control"
+      aria-label="展开输入栏"
+    >
+      <svg class="i"><use href="#i-kbd" /></svg>
     </button>
 
     <div id="metricPop" popover>
@@ -137,10 +152,46 @@
             ><svg class="i"><use href="#i-monitor" /></svg>分辨率</span
           ><b data-metric="resolution">—</b>
         </div>
+        <div class="pop__row">
+          <span
+            ><svg class="i"><use href="#i-sparkle" /></svg>画质</span
+          ><b data-metric="quality">—</b>
+        </div>
       </div>
     </div>
     <div id="morePop" popover>
       <div class="menu">
+        <div class="menu__label">
+          <svg class="i"><use href="#i-sparkle" /></svg>画质
+        </div>
+        <button
+          type="button"
+          class="menu__item"
+          data-enhance-tier="off"
+          role="menuitemradio"
+          aria-checked="false"
+        >
+          流畅<span class="menu__hint">直通</span>
+        </button>
+        <button
+          type="button"
+          class="menu__item"
+          data-enhance-tier="sharpen"
+          role="menuitemradio"
+          aria-checked="false"
+        >
+          清晰<span class="menu__hint">锐化</span>
+        </button>
+        <button
+          type="button"
+          class="menu__item"
+          data-enhance-tier="sr"
+          role="menuitemradio"
+          aria-checked="true"
+        >
+          超分<span class="menu__hint">锐化 + 超分</span>
+        </button>
+        <p class="menu__note" data-enhance-note hidden></p>
         <button type="button" class="menu__item menu__item--danger" data-view-action="disconnect">
           <svg class="i"><use href="#i-plug" /></svg>断开
         </button>
@@ -153,7 +204,7 @@
 
       <div class="overlay" data-when="connecting" role="status">
         <div class="bubble">
-          <svg class="bunny hop"><use href="#bunny" /></svg>
+          <img class="bunny" src="mascot.webp" alt="" />
           <h2 class="dots">正在连接</h2>
           <p>兔兔正在跳去「<span data-connecting-name>远程桌面</span>」</p>
           <button type="button" class="btn btn--sm" data-view-action="disconnect">取消</button>
@@ -161,7 +212,7 @@
       </div>
       <div class="overlay" data-when="ended" role="alert">
         <div class="bubble">
-          <svg class="bunny"><use href="#bunny-sleep" /></svg>
+          <img class="bunny" src="mascot.webp" alt="" />
           <h2>授权已结束</h2>
           <p>授权到期或被吊销了，回门户再签一条就好</p>
           <a class="btn btn--primary" href="./"
@@ -170,7 +221,7 @@
         </div>
       </div>
       <div class="banner banner--warn" data-when="taken" role="alert">
-        <svg class="bunny"><use href="#bunny-worry" /></svg>
+        <img class="bunny" src="mascot.webp" alt="" />
         <span class="banner__text">控制权已被其他观看端接管</span>
         <button type="button" class="btn btn--primary btn--sm" data-view-action="take">
           <svg class="i"><use href="#i-hand" /></svg>重新接管
@@ -186,7 +237,7 @@
       </div>
       <div class="overlay" data-when="failed closed" role="status">
         <div class="bubble">
-          <svg class="bunny"><use href="#bunny-sleep" /></svg>
+          <img class="bunny" src="mascot.webp" alt="" />
           <h2 data-stop-title></h2>
           <p data-stop-message></p>
           <button type="button" class="btn btn--primary" data-view-action="connect">
@@ -195,8 +246,7 @@
         </div>
       </div>
       <div class="banner banner--warn" data-claim-feedback role="status" hidden>
-        <svg class="bunny"><use href="#bunny-worry" /></svg
-        ><span class="banner__text">接管未成功，已回到观看</span>
+        <img class="bunny" src="mascot.webp" alt="" /><span class="banner__text">接管未成功，已回到观看</span>
       </div>
       <div class="rotate-hint" data-when="view control taken">
         <span>把手机横过来更好用</span>
@@ -204,7 +254,27 @@
           <svg class="i"><use href="#i-x" /></svg>
         </button>
       </div>
-      <ra-viewer-joystick data-when="control"></ra-viewer-joystick>
+      <ra-viewer-dpad data-when="control"></ra-viewer-dpad>
+      <ra-viewer-skills data-when="control"></ra-viewer-skills>
+      <button
+        type="button"
+        class="edge-key edge-key--esc"
+        data-edge-key="escape"
+        data-when="control"
+        aria-label="Esc"
+      >
+        Esc
+      </button>
+      <button
+        type="button"
+        class="edge-key edge-key--keys"
+        data-edge-key="keys"
+        data-when="control"
+        aria-label="特殊键"
+      >
+        特殊键
+      </button>
+      <ra-viewer-mascot data-when="view control taken"></ra-viewer-mascot>
     </main>
 
     <!-- input-controls -->

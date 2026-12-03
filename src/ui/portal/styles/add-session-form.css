@@ -3,9 +3,12 @@
   --dialog-width: round(nearest, var(--form-width), 1px);
   position: fixed;
   /* Match the reference's whole-pixel dialog edge while preserving the form's line lengths. */
-  inset: max(60px, 18dvh) auto auto calc(50% - var(--dialog-width) / 2);
-  max-height: calc(100dvh - max(60px, 18dvh) - 12px);
+  /* svh, not dvh: dvh tracks the mobile URL bar and keyboard, so the
+     dialog crept and resized while it was being used. svh is stable. */
+  inset: max(60px, 18svh) auto auto calc(50% - var(--dialog-width) / 2);
+  max-height: calc(100svh - max(60px, 18svh) - 12px);
   overflow: auto;
+  scrollbar-gutter: stable;
   width: var(--dialog-width);
   max-width: none;
 }

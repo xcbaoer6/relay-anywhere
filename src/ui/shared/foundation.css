@@ -5,12 +5,35 @@ html,
 body {
   margin: 0;
   height: 100%;
+  /* Pin the app to the small viewport: with plain 100% the height
+     tracks the mobile URL bar sliding in and out, and every
+     vertically centered container (empty states, bubbles) rides up
+     and down with it. svh never changes while the bar animates. */
+  height: 100svh;
+}
+html {
+  /* Kills double-tap zoom at page level; elements that need raw touch
+     (the viewer canvas, the touch pads) opt out with their own
+     touch-action: none. See shared/page-guards.ts for the rest. */
+  touch-action: manipulation;
 }
 body {
   background: var(--bg);
   color: var(--text);
   font: var(--fs-md)/1.45 var(--font);
   -webkit-font-smoothing: antialiased;
+  /* Operating the UI must never select its text: double-taps and
+     long-presses on labels, titles and buttons select nothing, and
+     iOS shows no long-press callout. Form fields stay editable below. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+input,
+textarea,
+[contenteditable] {
+  -webkit-user-select: text;
+  user-select: text;
 }
 button,
 input,

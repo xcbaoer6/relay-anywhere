@@ -1,16 +1,28 @@
+// Composition root of the viewer: this file only wires components
+// together (session, stage, controls, pads, mascot) and translates
+// between their public callbacks. It exceeds 300 lines because every
+// viewer component's wiring lives here by design — splitting it would
+// scatter the composition across files without isolating any logic,
+// since all behaviour lives in the components and in core.
 import { PointerPosition } from '../../core/input/pointer-position.js';
 import { ViewerSession } from '../../core/session/viewer-session.js';
 import { initialState, type MachineState } from '../../core/session/session-machine.js';
+import type { EnhancePreference } from '../../ports/enhance-preference.js';
 import type { FrameDecoder } from '../../ports/frame-decoder.js';
+import type { FrameEnhancer } from '../../ports/frame-enhancer.js';
 import type { HostTransport, SessionRef } from '../../ports/host-transport.js';
 import type { KeyPreferences } from '../../ports/key-preferences.js';
 import type { ThemePreference } from '../../ports/theme-preference.js';
 import { all, bindPopovers, bindTabs, define, find } from '../shared/dom.js';
 import symbols from '../shared/symbols.html?raw';
 import { bindTheme } from '../shared/theme.js';
+import { chordById } from '../../core/input/key-chords.js';
 import { ViewerControls } from './viewer-controls.js';
+import { ViewerDpad } from './viewer-dpad.js';
+import { ViewerEnhance } from './viewer-enhance.js';
 import { ViewerInputController } from './viewer-input.js';
-import { ViewerJoystick } from './viewer-joystick.js';
+import { ViewerMascot } from './viewer-mascot.js';
+import { ViewerSkills } from './viewer-skills.js';
 import { ViewerStage } from './viewer-stage.js';
 import shell from './viewer.html?raw';
 import inputControls from './input-controls.html?raw';
@@ -21,16 +33,37 @@ export interface ViewerDeps {
   title: string;
   theme: ThemePreference;
   keys: KeyPreferences;
+  enhance: EnhancePreference;
   createDecoder(canvas: HTMLCanvasElement): FrameDecoder | null;
+  createEnhancer(): FrameEnhancer | null;
 }
 
 export class ViewerApp extends HTMLElement {
   private session: ViewerSession | null = null;
+  private enhance: ViewerEnhance | null = null;
   private input!: ViewerInputController;
   private controls!: ViewerControls;
   private stage!: ViewerStage;
-  private joystick!: ViewerJoystick;
-  /** Shared pointer position: stage gestures and the joystick both write
+  private dpad!: ViewerDpad;
+  private skills!: ViewerSkills;
+  private mascot: ViewerMascot | null = null;
+  /** Corner-avatar recall: pins the mascot to the middle until the next
+   * real operation (stage gesture, pad press, takeover). */
+  private mascotPinned = false;
+  private frame = 'connecting';
+  private prevFrame = '';
+  /** Collapsible bars: each bar is either shown or tucked into its
+   * floating orb. The top bar starts shown; the input segment starts
+   * tucked — its keyboard toggle on the left edge is all that shows
+   * until tapped (owner's layout). The idle clock tucks both; an orb
+   * tap summons its bar back as an overlay (marked in barSummoned)
+   * until the idle clock, another orb tap, an Escape, or a tap on the
+   * stage puts it away again. */
+  private topbar!: HTMLElement;
+  private controlBar!: HTMLElement;
+  private readonly barCollapsed = { top: false, bottom: true };
+  private readonly barSummoned = new Set<'top' | 'bottom'>();
+  /** Shared pointer position: stage gestures and the touch pads both write
    * here (core state); the stage overlay renders it from here. */
   private pointer = new PointerPosition();
   private viewer!: HTMLElement;
@@ -61,28 +94,85 @@ export class ViewerApp extends HTMLElement {
     );
     this.controls.update(false);
     this.stage.onGesture = (gesture) => {
+      this.mascotPinned = false;
+      this.syncMascot();
       if (gesture.kind !== 'wheel' && gesture.x !== undefined && gesture.y !== undefined) {
         if (this.pointer.set(gesture.x, gesture.y, gesture.origin)) this.syncCursor();
       }
       this.input.gesture(gesture);
     };
     this.stage.onCancel = () => this.releaseInput();
-    const joystick = find(this, 'ra-viewer-joystick');
-    if (!(joystick instanceof ViewerJoystick)) throw new Error('Viewer joystick is unavailable');
-    this.joystick = joystick;
-    this.joystick.onMove = (dx, dy) => {
+    const dpad = find(this, 'ra-viewer-dpad');
+    if (!(dpad instanceof ViewerDpad)) throw new Error('Viewer direction pad is unavailable');
+    this.dpad = dpad;
+    this.dpad.onMove = (dx, dy) => {
+      this.mascotPinned = false;
+      this.syncMascot();
       if (this.pointer.translate(dx, dy, 'virtual')) this.syncCursor();
       this.input.gesture({ kind: 'move', ...this.pointer.position, origin: 'virtual', discrete: false });
     };
-    this.joystick.onAction = (action) => {
+    const pressButton = (button: 1 | 3, phase: 'down' | 'up') => {
+      this.mascotPinned = false;
+      this.syncMascot();
       const { x, y } = this.pointer.position;
-      const button = action === 'right-click' ? 3 : 1;
-      this.input.gesture({ kind: 'down', button, x, y, origin: 'virtual', discrete: true });
-      this.input.gesture({ kind: 'up', button, x, y, origin: 'virtual', discrete: true });
+      this.input.gesture({ kind: phase, button, x, y, origin: 'virtual', discrete: true });
+    };
+    this.dpad.onButton = pressButton;
+    const skills = find(this, 'ra-viewer-skills');
+    if (!(skills instanceof ViewerSkills)) throw new Error('Viewer skill cluster is unavailable');
+    this.skills = skills;
+    this.skills.onButton = pressButton;
+    this.skills.onAction = (action) => {
+      this.mascotPinned = false;
+      this.syncMascot();
+      if (action === 'right-click') {
+        pressButton(3, 'down');
+        pressButton(3, 'up');
+        return;
+      }
+      // Double click: two real down/up pairs at the same spot, so the
+      // remote OS synthesizes the double click itself.
+      pressButton(1, 'down');
+      pressButton(1, 'up');
+      pressButton(1, 'down');
+      pressButton(1, 'up');
+    };
+    this.skills.onKey = (chordId) => {
+      this.mascotPinned = false;
+      this.syncMascot();
+      const chord = chordById(chordId);
+      if (chord) this.input.chord(chord.codes);
+    };
+    for (const button of all<HTMLButtonElement>(this, '[data-edge-key]')) {
+      button.addEventListener('click', () => {
+        if (button.dataset.edgeKey === 'keys') {
+          this.controls.openKeyPanel();
+          return;
+        }
+        const chord = chordById(button.dataset.edgeKey!);
+        if (chord) this.input.chord(chord.codes);
+        this.stage.focusStage();
+      });
+    }
+    const mascot = find(this, 'ra-viewer-mascot');
+    if (!(mascot instanceof ViewerMascot)) throw new Error('Viewer mascot is unavailable');
+    this.mascot = mascot;
+    this.mascot.onRecall = () => {
+      if (this.frame !== 'view') return;
+      this.mascotPinned = true;
+      this.syncMascot();
     };
     find(this, '[data-dismiss-rotate]').addEventListener('click', () => {
       find(this, '.rotate-hint').classList.add('is-dismissed');
     });
+    this.topbar = find(this, '.viewer-topbar');
+    this.controlBar = find(this, '.control-bar');
+    for (const orb of all<HTMLButtonElement>(this, '[data-orb]')) {
+      orb.addEventListener('click', () =>
+        this.toggleOrb(orb.dataset.orb as 'top' | 'bottom'),
+      );
+    }
+    this.applyBars();
     this.bind();
     const decoder = deps.createDecoder(this.stage.canvas);
     if (!decoder) {
@@ -103,18 +193,54 @@ export class ViewerApp extends HTMLElement {
       clipboard: () => this.controls.clipboardChanged(),
     });
     this.session.dispatch({ type: 'connect' });
+    const enhancer = deps.createEnhancer();
+    if (enhancer) {
+      this.enhance = new ViewerEnhance(enhancer, this.stage, deps.enhance, {
+        presented: () => this.session?.stats.presented ?? 0,
+        active: () => this.frame === 'view' || this.frame === 'control' || this.frame === 'taken',
+        onStatus: (text) => {
+          find(this, '[data-metric=quality]').textContent = text;
+        },
+        onTierChanged: () => this.syncEnhanceMenu(),
+      });
+      this.enhance.start();
+      this.syncEnhanceMenu();
+    }
     this.startMetrics(deps);
   }
 
   disconnectedCallback(): void {
     this.releaseInput();
+    this.enhance?.dispose();
     this.session?.dispose();
     this.lifecycle.abort();
     clearInterval(this.metricsTimer);
     clearTimeout(this.idleTimer);
   }
 
+  /** Reflect the enhance controller's state into the "more" menu:
+   * the checked tier and, when the SR engine cannot run here, why. */
+  private syncEnhanceMenu(): void {
+    if (!this.enhance) return;
+    for (const item of all<HTMLElement>(this, '[data-enhance-tier]')) {
+      item.setAttribute('aria-checked', String(item.dataset.enhanceTier === this.enhance.tier));
+    }
+    const note = find<HTMLElement>(this, '[data-enhance-note]');
+    const reason = this.enhance.srAvailable ? null : this.enhance.srUnavailableReason;
+    note.hidden = !reason;
+    if (reason) note.textContent = `超分不可用：${reason}。已自动使用「清晰」。`;
+  }
+
   private bind(): void {
+    for (const item of all<HTMLElement>(this, '[data-enhance-tier]')) {
+      item.addEventListener('click', () => {
+        const tier = item.dataset.enhanceTier;
+        if (tier === 'off' || tier === 'sharpen' || tier === 'sr') this.enhance?.setTier(tier);
+        const popover = find(this, '#morePop');
+        if (popover.matches(':popover-open')) popover.hidePopover();
+      });
+    }
+    find(this, '#morePop').addEventListener('toggle', () => this.syncEnhanceMenu());
     for (const button of all(this, '[data-view-action]')) {
       const action = button.dataset.viewAction;
       if (action === 'take' || action === 'release' || action === 'connect') {
@@ -139,7 +265,38 @@ export class ViewerApp extends HTMLElement {
     for (const event of ['pointermove', 'pointerdown', 'keydown', 'click', 'focusin']) {
       this.addEventListener(event, this.wake, { passive: true });
     }
+    // Discrete actions (not hover) end a corner-avatar recall: the next
+    // deliberate touch counts as operating, so the mascot tucks away.
+    // The badge's own events are stopped inside the component and never
+    // reach these listeners.
+    for (const event of ['pointerdown', 'keydown', 'click']) {
+      this.addEventListener(event, this.unpinMascot, { passive: true });
+    }
     for (const popover of all(this, '[popover]')) popover.addEventListener('toggle', this.wake);
+    // A stage tap while a bar is summoned puts the bar away instead of
+    // reaching the remote: capture-phase, so the stage never sees it.
+    this.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (!this.barSummoned.size) return;
+        if (this.stage.contains(event.target as Node)) {
+          this.collapseSummoned();
+          event.stopPropagation();
+          event.preventDefault();
+        }
+      },
+      { capture: true },
+    );
+    this.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key === 'Escape' && this.barSummoned.size) {
+          this.collapseSummoned();
+          event.stopPropagation();
+        }
+      },
+      { capture: true },
+    );
     const signal = this.lifecycle.signal;
     window.addEventListener('blur', () => this.releaseInput(), { signal });
     window.addEventListener(
@@ -161,10 +318,35 @@ export class ViewerApp extends HTMLElement {
       },
       { signal },
     );
+    // Rotation invalidates every piece of pre-rotation geometry: the
+    // pan offset is in old coordinates and summoned bars and panels
+    // hang where the old layout left them. Only an aspect flip counts
+    // (keyboards and browser chrome merely resize), and it restores
+    // the initial display state wholesale.
+    let lastLandscape = window.innerWidth >= window.innerHeight;
+    let flipTimer = 0;
+    const onFlipCandidate = () => {
+      window.clearTimeout(flipTimer);
+      flipTimer = window.setTimeout(() => {
+        const landscape = window.innerWidth >= window.innerHeight;
+        if (landscape === lastLandscape) return;
+        lastLandscape = landscape;
+        this.resetDisplayState();
+      }, 160);
+    };
+    window.addEventListener('resize', onFlipCandidate, { signal });
+    screen.orientation?.addEventListener('change', onFlipCandidate, { signal });
   }
+
+  /** Bars stay up long enough for a thumb to cross the whole screen and
+   * tap the far bar (field feedback: at 2 s they vanished mid-reach).
+   * Every pointer/key event in the app — toolbar touches included —
+   * re-arms this timer via wake(). */
+  private static readonly IDLE_HIDE_MS = 5000;
 
   private readonly wake = () => {
     this.viewer.classList.remove('is-idle');
+    this.syncMascot();
     clearTimeout(this.idleTimer);
     if (this.viewer.dataset.state !== 'view' && this.viewer.dataset.state !== 'control') return;
     this.idleTimer = window.setTimeout(() => {
@@ -172,8 +354,87 @@ export class ViewerApp extends HTMLElement {
       const active = document.activeElement;
       if (active instanceof HTMLElement && active.matches('.viewer-topbar :focus-visible')) return;
       this.viewer.classList.add('is-idle');
-    }, 2000);
+      this.collapseAllBars();
+      this.syncMascot();
+    }, ViewerApp.IDLE_HIDE_MS);
   };
+
+  private applyBars(): void {
+    const apply = (which: 'top' | 'bottom', bar: HTMLElement) => {
+      bar.classList.toggle('is-orb', this.barCollapsed[which]);
+      this.viewer.dataset[which === 'top' ? 'orbTop' : 'orbBottom'] = this.barCollapsed[which]
+        ? 'shown'
+        : this.barSummoned.has(which)
+          ? 'open'
+          : 'hidden';
+    };
+    apply('top', this.topbar);
+    apply('bottom', this.controlBar);
+  }
+
+  private toggleOrb(which: 'top' | 'bottom'): void {
+    if (this.barCollapsed[which]) {
+      this.barCollapsed[which] = false;
+      this.barSummoned.add(which);
+    } else if (this.barSummoned.has(which)) {
+      this.barSummoned.delete(which);
+      this.barCollapsed[which] = true;
+    } else return;
+    this.applyBars();
+    this.wake();
+  }
+
+  private collapseSummoned(): void {
+    for (const which of this.barSummoned) this.barCollapsed[which] = true;
+    this.barSummoned.clear();
+    this.applyBars();
+  }
+
+  private collapseAllBars(): void {
+    this.barCollapsed.top = true;
+    this.barCollapsed.bottom = true;
+    this.barSummoned.clear();
+    this.applyBars();
+  }
+
+  /** The initial bar state: top bar shown, the input segment tucked
+   * behind its left-edge keyboard toggle. */
+  private resetBars(): void {
+    this.barCollapsed.top = false;
+    this.barCollapsed.bottom = true;
+    this.barSummoned.clear();
+    this.applyBars();
+  }
+
+  /** Restore the initial display state after an orientation flip:
+   * the frame refits centred (CSS does the fitting; the pan offset
+   * and any in-flight pan are dropped), panels close, and the bars
+   * return to their default states and anchors. */
+  private resetDisplayState(): void {
+    this.stage.resetView();
+    this.controls.closePanels();
+    this.resetBars();
+    this.syncMascot();
+    this.wake();
+  }
+
+  private readonly unpinMascot = () => {
+    if (!this.mascotPinned) return;
+    this.mascotPinned = false;
+    this.syncMascot();
+  };
+
+  /** The mascot belongs in the middle only while the session is
+   * connected, not taken over, and untouched (the same idle clock that
+   * hides the bars) — or while a corner-avatar recall pins it there.
+   * Every other moment it stays tucked in the corner. */
+  private syncMascot(): void {
+    if (!this.mascot) return;
+    const centered =
+      this.frame === 'view' &&
+      (this.mascotPinned || this.viewer.classList.contains('is-idle'));
+    this.mascot.mode = centered ? 'center' : 'corner';
+  }
 
   /** Push the shared pointer position to the stage's cursor overlay. */
   private syncCursor(): void {
@@ -196,9 +457,20 @@ export class ViewerApp extends HTMLElement {
       failed: 'failed',
       closed: 'closed',
     }[state.status];
+    this.frame = frame;
+    if (frame !== 'view') this.mascotPinned = false;
     this.viewer.dataset.state = frame;
     this.stage.canInput = state.status === 'controlling';
-    this.joystick.enabled = state.status === 'controlling';
+    this.stage.panEnabled = frame === 'view' || frame === 'control' || frame === 'taken';
+    if (
+      (frame === 'view' || frame === 'control') &&
+      this.prevFrame !== 'view' &&
+      this.prevFrame !== 'control'
+    )
+      this.resetBars();
+    this.prevFrame = frame;
+    this.dpad.enabled = state.status === 'controlling';
+    this.skills.enabled = state.status === 'controlling';
     this.stage.canvas.tabIndex = this.stage.canInput ? 0 : -1;
     this.controls.update(this.stage.canInput);
     if (frame === 'ended' || frame === 'closed' || frame === 'failed')

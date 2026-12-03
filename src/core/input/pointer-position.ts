@@ -2,7 +2,7 @@
 // pointer is, in normalized frame coordinates (0..1 on both axes).
 // Every input path writes here. A real mouse or pen reports placements
 // backed by a physical pointer (origin 'real') — the browser already
-// draws its own cursor for those. Touch taps and the joystick report
+// draws its own cursor for those. Touch taps and the touch pads report
 // placements with no physical pointer behind them (origin 'virtual') —
 // the UI must draw an on-screen cursor for those, or the user is
 // steering blind. Pure logic: no DOM, no transport.
@@ -34,7 +34,7 @@ export class PointerPosition {
     return this.place(clamp01(x), clamp01(y), origin);
   }
 
-  /** Relative move (joystick glide). Returns true on any change. */
+  /** Relative move (pad glide). Returns true on any change. */
   translate(dx: number, dy: number, origin: PointerOrigin): boolean {
     return this.place(clamp01(this.point.x + dx), clamp01(this.point.y + dy), origin);
   }

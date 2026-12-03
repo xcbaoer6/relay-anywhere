@@ -82,18 +82,6 @@
   font-size: var(--fs-xs);
   color: var(--text-2);
 }
-.hop {
-  animation: hop 1s ease-in-out infinite;
-}
-@keyframes hop {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  40% {
-    transform: translateY(-8px);
-  }
-}
 .dots::after {
   content: '';
   animation: dots 1.2s steps(4) infinite;
@@ -207,4 +195,39 @@
     width: 12px;
     height: 12px;
   }
+}
+
+/* Long-press pan: while the local view is being dragged, the canvas
+   carries an accent ring and the stage shows its hint chip. The pan is
+   a plain transform on the canvas (the cursor overlay follows via the
+   stage's pan offset), so nothing here touches layout. */
+ra-viewer-stage.is-panning canvas {
+  box-shadow:
+    0 0 0 2px var(--accent),
+    0 14px 34px rgb(0 0 0 / 0.35);
+}
+.pan-hint {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  z-index: 6;
+  transform: translate(-50%, -6px);
+  padding: 5px 12px;
+  border-radius: var(--pill);
+  background: var(--float);
+  border: 1.5px solid var(--border);
+  box-shadow: var(--shadow);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 160ms,
+    transform 160ms;
+}
+ra-viewer-stage.is-panning .pan-hint {
+  opacity: 1;
+  transform: translate(-50%, 0);
 }

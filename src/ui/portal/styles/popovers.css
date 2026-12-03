@@ -52,11 +52,14 @@
   font-size: 11px;
 }
 
-/* 兔兔吉祥物 */
+/* 兔兔吉祥物（毛绒兔照片，圆形头像呈现） */
 .bunny {
   width: 28px;
   height: 28px;
   flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #fff;
 }
 .bunny--xl {
   width: 96px;

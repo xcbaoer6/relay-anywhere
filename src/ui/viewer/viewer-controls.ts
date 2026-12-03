@@ -24,12 +24,37 @@ export class ViewerControls {
     this.input.onStickyChange = () => this.refreshStickyKeys();
     this.input.setCmdAsCtrl(this.keys.readCmdAsCtrl());
     this.bind();
+    this.trackKeyboardInset();
     this.refreshStickyKeys();
     this.refreshCmdSwitch();
   }
 
+  /** Keep the bottom-anchored panels glued above the software
+   * keyboard. Mobile browsers shrink the visual viewport when the
+   * keyboard opens but leave the layout viewport (and with it every
+   * `bottom` offset) untouched, so the panel used to end up hidden
+   * behind the keys. The overlap is published as --kb-inset on the
+   * app root; the panel styles add it to their bottom offset, and it
+   * falls back to 0 when no keyboard is up. */
+  private trackKeyboardInset(): void {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const update = () => {
+      const inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+      this.root.style.setProperty('--kb-inset', `${Math.round(inset)}px`);
+    };
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    update();
+  }
+
   get hasOpenPanel(): boolean {
     return this.panel !== null;
+  }
+
+  /** Open the special-keys panel (topbar button and touch skill key). */
+  openKeyPanel(): void {
+    this.openPanel('#keyPanel');
   }
 
   update(holding: boolean): void {
@@ -92,7 +117,7 @@ export class ViewerControls {
       });
     }
     for (const button of all(this.root, '[data-open-keys]')) {
-      button.addEventListener('click', () => this.openPanel('#keyPanel'));
+      button.addEventListener('click', () => this.openKeyPanel());
     }
     for (const button of all<HTMLButtonElement>(this.root, '[data-cmd-switch]')) {
       button.addEventListener('click', () => {
@@ -134,7 +159,7 @@ export class ViewerControls {
     this.panel.querySelector('textarea')?.focus();
   }
 
-  private closePanels(): void {
+  closePanels(): void {
     this.panel?.classList.remove('is-open');
     if (this.panel) this.panel.inert = true;
     this.panel = null;

@@ -1,3 +1,73 @@
+/* Text input panel: one compact floating card, the same at every
+   viewport size — a slim head row, a two-line field, and a footer row
+   with the feedback text and the send button. (The layout used to be
+   redefined per orientation container query; on phones whose width and
+   height matched both queries at once the rules stacked into a giant
+   pill that covered half the screen. One base layout, no queries.)
+   Its bottom edge rides on --kb-inset so the card stays glued above
+   the software keyboard (viewer-controls tracks visualViewport). */
 .text-input-panel {
-  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: calc(10px + var(--kb-inset, 0px));
+  z-index: 30;
+  width: min(430px, calc(100% - 20px));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  transform: translate(-50%, 12px) scale(0.98);
+  transform-origin: bottom center;
+  pointer-events: none;
+  transition:
+    opacity 180ms,
+    transform 220ms var(--t);
+}
+.text-input-panel.is-open {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+.text-input-panel__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  color: var(--text-2);
+}
+.text-input-panel__head .bunny {
+  width: 20px;
+  height: 20px;
+}
+.text-input-panel__head span {
+  flex: 1;
+}
+.text-input-panel .textarea {
+  min-height: 46px;
+  max-height: 92px;
+  padding: 8px 11px;
+  border-radius: 14px;
+  /* 16px is the floor that keeps iOS Safari from auto-zooming the
+     page when the field takes focus (the zoom itself reads as the
+     whole UI jumping). */
+  font-size: 16px;
+  line-height: 1.4;
+}
+.text-input-panel__foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 2px;
+}
+.text-input-panel__foot .meta {
+  flex: 1;
+  font-size: 11px;
+  color: var(--danger);
 }

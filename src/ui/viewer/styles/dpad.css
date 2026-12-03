@@ -1,0 +1,144 @@
+/* Touch direction pad: four separate round glass buttons in a cross
+   layout plus a labelled center button. Shown only on coarse pointers;
+   the viewer state system additionally gates it to the controlling
+   state. It never auto-hides — game controls stay where the thumb
+   left them. */
+ra-viewer-dpad {
+  --pad-cell: 46px;
+  position: absolute;
+  left: 18px;
+  bottom: 92px;
+  z-index: 24;
+  display: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (pointer: coarse) {
+  ra-viewer-dpad {
+    display: block;
+  }
+}
+
+.dpad {
+  display: grid;
+  grid-template-columns: repeat(3, var(--pad-cell));
+  grid-template-rows: repeat(3, var(--pad-cell));
+  gap: 6px;
+}
+
+.pad-btn {
+  border-radius: 50%;
+  border: 1px solid rgb(255 255 255 / 0.38);
+  background:
+    radial-gradient(circle at 32% 26%, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0) 46%),
+    color-mix(in srgb, var(--surface) 68%, transparent);
+  box-shadow:
+    0 6px 16px rgb(10 6 30 / 0.32),
+    inset 0 1px 2px rgb(255 255 255 / 0.55),
+    inset 0 -5px 10px rgb(20 12 50 / 0.16);
+  backdrop-filter: blur(10px) saturate(1.35);
+  -webkit-backdrop-filter: blur(10px) saturate(1.35);
+  color: var(--text-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  touch-action: none;
+  transition:
+    transform 100ms ease,
+    color 120ms,
+    background-color 120ms;
+}
+[data-theme='dark'] .pad-btn {
+  border-color: rgb(255 255 255 / 0.16);
+  box-shadow:
+    0 6px 16px rgb(0 0 0 / 0.5),
+    inset 0 1px 2px rgb(255 255 255 / 0.22),
+    inset 0 -5px 10px rgb(0 0 0 / 0.3);
+}
+.pad-btn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.pad-btn--up {
+  grid-column: 2;
+  grid-row: 1;
+}
+.pad-btn--left {
+  grid-column: 1;
+  grid-row: 2;
+}
+.pad-btn--left svg {
+  transform: rotate(-90deg);
+}
+.pad-btn--right {
+  grid-column: 3;
+  grid-row: 2;
+}
+.pad-btn--right svg {
+  transform: rotate(90deg);
+}
+.pad-btn--down {
+  grid-column: 2;
+  grid-row: 3;
+}
+.pad-btn--down svg {
+  transform: rotate(180deg);
+}
+.pad-btn.is-held {
+  color: var(--accent);
+  transform: scale(0.92);
+  background:
+    radial-gradient(circle at 32% 26%, rgb(255 255 255 / 0.5), rgb(255 255 255 / 0) 46%),
+    color-mix(in srgb, var(--accent-soft) 55%, var(--surface));
+}
+
+/* Center button: the left click, labelled in plain text. */
+.pad-btn--center {
+  grid-column: 2;
+  grid-row: 2;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text);
+  background:
+    radial-gradient(circle at 34% 28%, rgb(255 255 255 / 0.85), rgb(255 255 255 / 0) 52%),
+    color-mix(in srgb, var(--surface) 82%, var(--accent-soft));
+}
+.pad-btn--center.is-held {
+  color: var(--accent);
+  transform: scale(0.92);
+}
+
+/* Portrait: the mobile control bar is two rows tall (~102px) and the
+   pad must clear it instead of covering its top row. */
+@container v (max-width: 767px) {
+  ra-viewer-dpad {
+    bottom: 126px;
+  }
+}
+
+@container v (max-height: 480px) {
+  ra-viewer-dpad {
+    --pad-cell: 38px;
+    left: 12px;
+    bottom: 54px;
+  }
+  .pad-btn svg {
+    width: 17px;
+    height: 17px;
+  }
+  .pad-btn--center {
+    font-size: 11px;
+  }
+}

@@ -1,6 +1,9 @@
 import './ui/shared/tokens.css';
 import './ui/shared/foundation.css';
 import './ui/portal/styles.css';
+import { installPageGuards } from './ui/shared/page-guards.js';
+
+installPageGuards();
 import { IndexedDbSessionStore } from './adapters/browser/indexeddb-store.js';
 import { BrowserSessionRegistry } from './adapters/browser/session-registry.js';
 import { takePortalLinkToken } from './adapters/browser/shared-session.js';

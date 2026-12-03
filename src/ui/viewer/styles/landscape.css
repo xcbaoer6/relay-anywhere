@@ -14,15 +14,22 @@
   .banner {
     top: 54px;
   }
+  /* Same middle-segment rule as portrait: bounded left/right so the
+     segment can never slide under the thumb clusters, however the
+     bar is centred by its content instead of the old 50% anchor. */
   .control-bar--mobile {
     display: flex;
-    bottom: 6px;
+    left: 24%;
+    right: 29%;
+    transform: none;
+    justify-content: center;
+    bottom: calc(6px + var(--kb-inset, 0px));
     padding: 4px;
     gap: 3px;
   }
-  .viewer.is-idle .control-bar--mobile {
+  .control-bar--mobile.is-orb {
     opacity: 0;
-    transform: translate(-50%, 10px);
+    transform: translateY(10px) scale(0.97);
     pointer-events: none;
   }
   .control-bar__row {
@@ -59,46 +66,6 @@
   .keyset {
     display: flex;
     gap: 3px;
-  }
-  .text-input-panel {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    position: absolute;
-    left: 50%;
-    bottom: 6px;
-    z-index: 30;
-    width: min(560px, calc(100% - 12px));
-    padding: 5px;
-    border-radius: var(--pill);
-    background: var(--surface);
-    border: 1.5px solid var(--border);
-    box-shadow: var(--shadow);
-    opacity: 0;
-    transform: translate(-50%, 10px);
-    pointer-events: none;
-    transition:
-      opacity 180ms,
-      transform 220ms var(--t);
-  }
-  .text-input-panel.is-open {
-    opacity: 1;
-    transform: translate(-50%, 0);
-    pointer-events: auto;
-  }
-  .text-input-panel__head span,
-  .text-input-panel__head .bunny {
-    display: none;
-  }
-  .text-input-panel__head {
-    display: flex;
-  }
-  .text-input-panel .textarea {
-    min-height: 34px;
-    height: 34px;
-    padding: 6px 12px;
-    border-radius: var(--pill);
-    flex: 1;
   }
   .clipboard-panel {
     top: 52px;

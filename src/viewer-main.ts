@@ -1,6 +1,11 @@
 import './ui/shared/tokens.css';
 import './ui/shared/foundation.css';
 import './ui/viewer/styles.css';
+import { installPageGuards } from './ui/shared/page-guards.js';
+
+installPageGuards();
+import { browserEnhancePreference } from './adapters/browser/enhance-preference.js';
+import { createFrameEnhancer } from './adapters/browser/frame-enhancer.js';
 import { IndexedDbSessionStore } from './adapters/browser/indexeddb-store.js';
 import { browserKeyPreferences } from './adapters/browser/key-preferences.js';
 import { resolveSharedSession } from './adapters/browser/shared-session.js';
@@ -14,8 +19,11 @@ async function resolveEntry(): Promise<ViewerDeps | null> {
   const browser = {
     theme: browserTheme,
     keys: browserKeyPreferences,
+    enhance: browserEnhancePreference,
     createDecoder: (canvas: HTMLCanvasElement) =>
       WebCodecsDecoder.supported() ? new WebCodecsDecoder(canvas) : null,
+    createEnhancer: () =>
+      createFrameEnhancer(new URL('models/fsrcnn-small-x2.bin', location.href).href),
   };
   const ephemeralVault = new MemoryVault();
   const shared = await resolveSharedSession(ephemeralVault);

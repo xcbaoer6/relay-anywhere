@@ -3,7 +3,11 @@
 @import './styles/states.css';
 @import './styles/viewer-topbar.css';
 @import './styles/stage.css';
-@import './styles/joystick.css';
+@import './styles/dpad.css';
+@import './styles/skills.css';
+@import './styles/edge-keys.css';
+@import './styles/mascot.css';
+@import './styles/bar-orbs.css';
 @import './styles/control-bar.css';
 @import './styles/key-panel.css';
 @import './styles/text-input-panel.css';
@@ -11,3 +15,4 @@
 @import './styles/portrait.css';
 @import './styles/landscape.css';
 @import './styles/runtime.css';
+@import './styles/enhance.css';

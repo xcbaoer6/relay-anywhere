@@ -111,6 +111,16 @@ function attentionItems(data: DashboardData) {
   });
 }
 
+// Probe completions re-render the dashboard constantly; rewriting the
+// list DOM when nothing changed churns style recalc and can swallow a
+// tap mid-gesture. Cache the last HTML per element and skip no-op writes.
+const htmlCache = new WeakMap<HTMLElement, string>();
+function setHtml(element: HTMLElement, html: string): void {
+  if (htmlCache.get(element) === html) return;
+  htmlCache.set(element, html);
+  element.innerHTML = html;
+}
+
 export function renderDashboard(root: HTMLElement, data: DashboardData): void {
   const { sessions, probes, selected, filter, query, loading } = data;
   find(root, '#app').dataset.state = loading ? 'loading' : sessions.length ? 'data' : 'empty';
@@ -135,19 +145,22 @@ export function renderDashboard(root: HTMLElement, data: DashboardData): void {
       `${session.label} ${session.engineUrl || location.host}`.toLocaleLowerCase().includes(needle)
     );
   });
-  find(root, '[role=listbox]').innerHTML = rows
-    .map((session) =>
-      card(
-        session,
-        probes.get(session.id),
-        session.id === selected,
-        data.soonestGrant.get(session.id),
-      ),
-    )
-    .join('');
+  setHtml(
+    find(root, '[role=listbox]'),
+    rows
+      .map((session) =>
+        card(
+          session,
+          probes.get(session.id),
+          session.id === selected,
+          data.soonestGrant.get(session.id),
+        ),
+      )
+      .join(''),
+  );
   find(root, '[data-no-results]').hidden = loading || !sessions.length || !!rows.length;
   find(root, '[data-attention-title]').textContent = attention.length
     ? `有 ${attention.length} 件事要你看一下`
     : '暂无需要处理的会话';
-  find(root, '.attention-zone__list').innerHTML = attention.join('');
+  setHtml(find(root, '.attention-zone__list'), attention.join(''));
 }

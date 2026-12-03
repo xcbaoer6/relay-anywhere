@@ -73,21 +73,28 @@
   aria-label="输入文字"
 >
   <div class="text-input-panel__head">
-    <svg class="bunny"><use href="#bunny" /></svg><span>写好整段，一次发过去</span
+    <img class="bunny" src="mascot.webp" alt="" /><span>写好整段，一次发过去</span
     ><button type="button" class="ibtn ibtn--xs" data-close-panels aria-label="关闭">
       <svg class="i"><use href="#i-x" /></svg>
     </button>
   </div>
   <textarea
     class="textarea"
-    rows="3"
+    rows="2"
     maxlength="8192"
     placeholder="输入要打到远程桌面的文字"
   ></textarea>
-  <span class="meta" data-text-feedback role="alert" hidden></span>
-  <button type="button" class="btn btn--primary" data-view-action="send-text" aria-label="发送">
-    <svg class="i"><use href="#i-send" /></svg><span class="lbl">发送</span>
-  </button>
+  <div class="text-input-panel__foot">
+    <span class="meta" data-text-feedback role="alert" hidden></span>
+    <button
+      type="button"
+      class="btn btn--primary btn--sm"
+      data-view-action="send-text"
+      aria-label="发送"
+    >
+      <svg class="i"><use href="#i-send" /></svg><span class="lbl">发送</span>
+    </button>
+  </div>
 </section>
 
 <!-- ===== 剪贴板：悬浮卡 + tab ===== -->

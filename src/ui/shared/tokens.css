@@ -1,13 +1,13 @@
 :root {
-  --bg: #fbf8ff;
+  --bg: #fdf9f7;
   --surface: #ffffff;
-  --surface-muted: #f5f0ff;
-  --surface-hover: #f1eaff;
+  --surface-muted: #f9f2f5;
+  --surface-hover: #f6ecf6;
   --text: #3b3452;
   --text-2: #7b7296;
   --text-3: #aaa2c2;
-  --border: #ece5f8;
-  --border-strong: #ddd2f2;
+  --border: #f0e4f0;
+  --border-strong: #e3d0e8;
   --accent: #8b6cff;
   --accent-hover: #7a59ff;
   --accent-fg: #ffffff;
@@ -20,17 +20,13 @@
   --warning-soft: #fff3dc;
   --danger-soft: #ffe8ee;
   --offline-soft: #f1eef6;
-  --thumb: #efe9ff;
+  --thumb: #f7ecf9;
   --thumb-2: #e6f4ff;
-  --m-body: #ffffff;
-  --m-line: #e2d8f6;
-  --m-blush: #ffc4d4;
-  --m-eye: #3b3452;
-  --shadow: 0 6px 20px rgb(139 108 255 / 0.14);
+  --shadow: 0 8px 26px rgb(160 110 200 / 0.13);
   --focus: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
-  --r-sm: 10px;
-  --r: 14px;
-  --r-lg: 20px;
+  --r-sm: 12px;
+  --r: 18px;
+  --r-lg: 26px;
   --pill: 999px;
   --fs-xs: 11.5px;
   --fs-sm: 13px;
@@ -44,15 +40,15 @@
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 [data-theme='dark'] {
-  --bg: #17141f;
-  --surface: #221e2e;
-  --surface-muted: #2a2539;
-  --surface-hover: #312b43;
+  --bg: #1b1626;
+  --surface: #251f33;
+  --surface-muted: #2c2540;
+  --surface-hover: #332b47;
   --text: #f2eeff;
   --text-2: #b6add3;
   --text-3: #7e7699;
-  --border: #352f48;
-  --border-strong: #443c5c;
+  --border: #382f4d;
+  --border-strong: #473d61;
   --accent: #a78bff;
   --accent-hover: #b69dff;
   --accent-fg: #1a1530;
@@ -67,9 +63,5 @@
   --offline-soft: #2a2639;
   --thumb: #2c2645;
   --thumb-2: #1f2c3d;
-  --m-body: #f6f2ff;
-  --m-line: #cfc4ec;
-  --m-blush: #ff9fbb;
-  --m-eye: #2a2340;
   --shadow: 0 6px 20px rgb(0 0 0 / 0.35);
 }

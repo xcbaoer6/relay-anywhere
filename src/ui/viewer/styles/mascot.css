@@ -1,0 +1,98 @@
+/* Idle mascot overlay: circular plush-bunny badges over the stage.
+   Both badges have fixed geometry — the center one plays the idle clip
+   at a quarter of the stage's short side and lets every click fall
+   through to the stage; the corner one is a small avatar under the top
+   bar's right end, clear of the touch pads (bottom corners) and the
+   centered banners. Mode changes crossfade with opacity/transform
+   only: animating the badge box made the video rescale per frame and
+   judder, so width/left/top never transition. The video fades in over
+   the identical still once it can play, which keeps mode changes and
+   loop restarts free of flashes. */
+ra-viewer-mascot {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+}
+
+.mascot {
+  position: absolute;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #fff;
+  border: 2px solid #ffc9da;
+  box-shadow:
+    0 10px 28px rgb(10 6 30 / 0.3),
+    0 6px 20px rgb(255 150 180 / 0.28),
+    inset 0 1px 2px rgb(255 255 255 / 0.6);
+  transition:
+    opacity 200ms,
+    transform 200ms var(--t),
+    visibility 0s linear 200ms;
+}
+.mascot--center {
+  left: 50%;
+  top: 50%;
+  width: clamp(110px, 25cqmin, 230px);
+  /* Small-viewport units win where supported: the badge must not
+     rescale (and make the clip judder) when the mobile URL bar slides
+     and the container's height changes with it. */
+  width: clamp(110px, 25svmin, 230px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%) scale(1) translateZ(0);
+}
+.mascot--corner {
+  right: 14px;
+  top: 64px;
+  width: 44px;
+  aspect-ratio: 1;
+  transform: scale(1) translateZ(0);
+  opacity: 0.88;
+}
+.mascot__still,
+.mascot__video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+/* Until the clip can play, the identical still underneath shows. */
+.mascot__video {
+  opacity: 0;
+  transition: opacity 240ms;
+}
+.mascot__video.is-ready {
+  opacity: 1;
+}
+
+/* Inactive badge: faded and shrunk a touch, then visibility-hidden so
+   it can never intercept or paint. The corner badge is the one
+   interactive spot in corner mode. */
+ra-viewer-mascot[data-mode='center'] .mascot--corner {
+  opacity: 0;
+  transform: scale(0.6) translateZ(0);
+  visibility: hidden;
+}
+ra-viewer-mascot[data-mode='corner'] .mascot--center {
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.85) translateZ(0);
+  visibility: hidden;
+}
+ra-viewer-mascot[data-mode='corner'] .mascot--corner {
+  pointer-events: auto;
+  cursor: pointer;
+  visibility: visible;
+  transition:
+    opacity 200ms,
+    transform 200ms var(--t),
+    visibility 0s;
+}
+ra-viewer-mascot[data-mode='center'] .mascot--center {
+  visibility: visible;
+  transition:
+    opacity 200ms,
+    transform 200ms var(--t),
+    visibility 0s;
+}

@@ -21,6 +21,12 @@
 .viewer:not([data-state='control']) .control-bar {
   display: none !important;
 }
+/* Collapsed into the bottom orb (bar-orbs.css). */
+.control-bar.is-orb {
+  opacity: 0;
+  transform: translate(-50%, 10px) scale(0.97);
+  pointer-events: none;
+}
 .key {
   position: relative;
   display: inline-flex;

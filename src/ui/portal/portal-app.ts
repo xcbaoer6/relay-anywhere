@@ -124,9 +124,21 @@ export class PortalApp extends HTMLElement {
       });
     }
     find(this, '#scrim').addEventListener('click', () => this.setDrawer(false));
-    find(this, '.tabbar [aria-current=page]').addEventListener('click', () =>
-      this.setDrawer(false),
-    );
+    find(this, '.tabbar [aria-current=page]').addEventListener('click', () => {
+      this.setDrawer(false);
+      // The sessions tab is the home tab: tapping it while the
+      // attention popover is up dismisses the popover (its toggle
+      // event then moves the tab highlight back here on its own).
+      const attention = find(this, '#attPop');
+      if (attention.matches(':popover-open')) attention.hidePopover();
+    });
+    // The bottom tab bar is a two-tab nav: 会话 is the resting tab and
+    // 需处理 is current exactly while its popover is open. The popover
+    // can be opened from the tab bar or the health-bar stat, so the
+    // highlight follows the popover's own toggle event, not the click.
+    find(this, '#attPop').addEventListener('toggle', (event) => {
+      this.setTabbarCurrent(event.newState === 'open');
+    });
     this.addEventListener('keydown', (event) => {
       if (event.key === 'Escape') this.setDrawer(false);
     });
@@ -174,9 +186,27 @@ export class PortalApp extends HTMLElement {
     if (drawer && matchMedia('(max-width: 767px)').matches) this.setDrawer(true);
   }
 
+  private setTabbarCurrent(attention: boolean): void {
+    for (const item of all(this, '.tabbar__item')) {
+      if (item.hasAttribute('popovertarget') === attention)
+        item.setAttribute('aria-current', 'page');
+      else item.removeAttribute('aria-current');
+    }
+  }
+
   private setDrawer(open: boolean): void {
-    for (const selector of ['#detail', '#scrim'])
-      find(this, selector).classList.toggle('is-open', open);
+    const detail = find(this, '#detail');
+    const scrim = find(this, '#scrim');
+    detail.classList.toggle('is-open', open);
+    scrim.classList.toggle('is-open', open);
+    // WebKit can drop the class-driven paint of the sheet/scrim while the
+    // scrim already intercepts taps, leaving the page visibly unchanged
+    // and inert. Inline styles plus a forced flush land the state in the
+    // same frame; clearing them hands control back to the stylesheet.
+    detail.style.transform = open ? 'none' : '';
+    scrim.style.opacity = open ? '1' : '';
+    scrim.style.pointerEvents = open ? 'auto' : '';
+    void detail.offsetWidth;
   }
 
   private viewerUrl(session: StoredSession): string {

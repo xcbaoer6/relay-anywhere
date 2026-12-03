@@ -1,0 +1,12 @@
+fsrcnn-small-x2.bin — FSRCNN-small (x2) super-resolution weights.
+
+Source: FSRCNN_Tensorflow by Saafke (MIT License)
+  https://github.com/Saafke/FSRCNN_Tensorflow
+  model file: models/FSRCNN-small_x2.pb
+Architecture: Dong et al., "Accelerating the Super-Resolution
+  Convolutional Neural Network" (ECCV 2016) — FSRCNN-small variant
+  (d=32, s=5, m=1) with a 1x1 conv + depth-to-space upsampling tail.
+The binary is a repack of the frozen graph's constant tensors
+(filters in TF [kh][kw][in][out] order); see the local build notes.
+Runtime contract: single-channel luma in [0,255] in and out;
+chrominance is upsampled separately by the viewer.

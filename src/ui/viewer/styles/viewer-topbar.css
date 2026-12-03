@@ -20,11 +20,7 @@
     opacity 200ms,
     transform 220ms var(--t);
 }
-.viewer.is-idle .viewer-topbar {
-  opacity: 0;
-  transform: translate(-50%, -10px) scale(0.96);
-  pointer-events: none;
-}
+
 .viewer-topbar__who {
   display: flex;
   align-items: center;
@@ -86,30 +82,10 @@
   border-radius: 1px;
   background: var(--border);
 }
-.peek {
-  position: absolute;
-  top: 8px;
-  left: 50%;
-  z-index: 19;
-  transform: translate(-50%, -60px);
-  width: 44px;
-  height: 30px;
-  border: 0;
-  border-radius: 0 0 22px 22px;
-  background: var(--float);
-  box-shadow: var(--shadow);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding-bottom: 2px;
-  cursor: pointer;
-  transition: transform 220ms var(--t);
-}
-.peek .bunny {
-  width: 30px;
-  height: 30px;
-  margin-bottom: -4px;
-}
-.viewer.is-idle .peek {
-  transform: translate(-50%, -8px);
+/* Collapsed into the top orb (bar-orbs.css): same exit motion the idle
+   fade used, now driven by the bar's own state instead of is-idle. */
+.viewer-topbar.is-orb {
+  opacity: 0;
+  transform: translate(-50%, -10px) scale(0.96);
+  pointer-events: none;
 }

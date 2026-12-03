@@ -141,13 +141,18 @@
     align-items: center;
     gap: 2px;
     width: 64px;
+    padding: 6px 0 4px;
     border: 0;
+    border-radius: var(--pill);
     background: none;
     font-size: 10.5px;
     font-weight: 700;
     color: var(--text-3);
     cursor: pointer;
-    transition: transform var(--t);
+    transition:
+      transform var(--t),
+      background 160ms,
+      color 160ms;
   }
   .tabbar__item:active {
     transform: scale(0.9);
@@ -158,6 +163,7 @@
   }
   .tabbar__item[aria-current='page'] {
     color: var(--accent);
+    background: var(--accent-soft);
   }
   .tabbar__add {
     width: 52px;

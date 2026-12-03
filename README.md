@@ -16,12 +16,19 @@ browser entry point, no per-platform client apps.
 
 ## Status
 
-**v0.1.1 is released** — a documentation-only update. New in this version:
-a full Chinese edition of this README (`README.zh-CN.md`, with a language
-switcher at the top of both files), and a "Legal Notice and Terms of Use"
-section in both editions. No code changed — features, behaviour and known
-limitations are identical to v0.1.0. It delivers the verified
-end-to-end path:
+**v0.1.2 is released** — the mobile control update. New in this version:
+the shared pointer position is drawn on the controlled screen, so touch
+users can see where they are pointing; a new mobile control layout (a
+D-pad on the left, a skill cluster on the right) replaces the joystick;
+the top and bottom bars collapse into floating orbs, and the middle
+segment of the control bar stays clear of both control clusters; Esc and
+special-keys buttons sit on the left edge, with an Enter key in the skill
+cluster; long-press drag pans the remote screen, and rotating the phone
+resets the view; a compact card handles on-screen text input; and an
+image enhancement pipeline — high-quality scaling with adaptive
+sharpening, plus an optional super-resolution tier for still frames —
+makes a 720p stream read closer to 2K. Portal session tabs and popovers
+were fixed along the way. It delivers the verified end-to-end path:
 
 1. A screen-relay session running on a host desktop.
 2. The portal and viewer opened from a mobile or desktop browser.
@@ -30,7 +37,7 @@ end-to-end path:
 
 The full path was exercised against a real screen-relay engine through a
 public tunnel address for the release; see the
-[v0.1.1 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.1.1)
+[v0.1.2 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.1.2)
 for what is included and the known limitations, stated plainly. Further
 platform work is tracked in the repository issues as it is scoped.
 

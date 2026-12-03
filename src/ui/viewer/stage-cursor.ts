@@ -5,7 +5,7 @@
 // CSS cursor exists only under a hovering hardware pointer. Touch has
 // no hover: without this overlay a touch user steers the remote pointer
 // completely blind. The overlay therefore renders whenever the last
-// placement came from a virtual source (touch, joystick) and input is
+// placement came from a virtual source (touch, direction pad) and input is
 // enabled; for real-pointer placements it stays hidden and the CSS
 // cursor remains the single rendering (no double cursor).
 import type { CursorMessage } from '../../core/protocol/nsl1.js';
@@ -26,6 +26,9 @@ export class StageCursor {
   private point = { x: 0.5, y: 0.5 };
   private origin: PointerOrigin = 'virtual';
   private enabled = false;
+  /** Local view pan offset: the canvas is CSS-transformed by this much,
+   * so the overlay (laid out from layout geometry) must follow it. */
+  private pan = { x: 0, y: 0 };
   private observer: ResizeObserver | null = null;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
@@ -90,6 +93,13 @@ export class StageCursor {
     this.layout();
   }
 
+  /** Follow the stage's local pan transform so the drawn pointer stays
+   * glued to the panned frame. */
+  setPan(x: number, y: number): void {
+    this.pan = { x, y };
+    this.layout();
+  }
+
   private layout(): void {
     const shape = this.shape ?? (this.fallback ??= this.buildFallback());
     const { canvas } = this;
@@ -106,8 +116,10 @@ export class StageCursor {
     el.style.height = `${height}px`;
     el.style.backgroundImage = `url(${shape.url})`;
     el.style.backgroundSize = `${width}px ${height}px`;
-    const px = canvas.offsetLeft + this.point.x * canvas.clientWidth - shape.hotX * scale;
-    const py = canvas.offsetTop + this.point.y * canvas.clientHeight - shape.hotY * scale;
+    const px =
+      canvas.offsetLeft + this.point.x * canvas.clientWidth - shape.hotX * scale + this.pan.x;
+    const py =
+      canvas.offsetTop + this.point.y * canvas.clientHeight - shape.hotY * scale + this.pan.y;
     el.style.transform = `translate(${px}px, ${py}px)`;
   }
 

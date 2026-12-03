@@ -14,6 +14,8 @@ const k = (code: string): number => HID_KEYS[code]!;
 
 export const KEY_CHORDS: readonly KeyChord[] = [
   { id: 'escape', label: 'Esc', codes: [k('Escape')] },
+  { id: 'backspace', label: 'Backspace', codes: [k('Backspace')] },
+  { id: 'enter', label: 'Enter', codes: [k('Enter')] },
   { id: 'tab', label: 'Tab', codes: [k('Tab')] },
   {
     id: 'ctrl-alt-del',
