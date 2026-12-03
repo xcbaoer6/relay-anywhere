@@ -14,9 +14,6 @@
   .banner {
     top: 54px;
   }
-  .control-bar--pc {
-    display: none;
-  }
   .control-bar--mobile {
     display: flex;
     bottom: 6px;

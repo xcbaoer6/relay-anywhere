@@ -74,43 +74,6 @@
   border-radius: 50%;
   background: currentColor;
 }
-.key--round {
-  min-width: 32px;
-  width: 32px;
-  padding: 0;
-}
-.control-bar__sep {
-  width: 1.5px;
-  height: 20px;
-  margin: 0 2px;
-  border-radius: 1px;
-  background: var(--border);
-}
-.control-bar__keys {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  overflow: hidden;
-  transition:
-    max-width 240ms var(--t),
-    opacity 200ms;
-  max-width: 700px;
-}
-.control-bar.is-collapsed .control-bar__keys,
-.control-bar.is-collapsed .control-bar__sep {
-  max-width: 0;
-  opacity: 0;
-  margin: 0;
-}
-.control-bar.is-collapsed .control-bar__sep {
-  display: none;
-}
 .control-bar--mobile {
   display: none;
-}
-.viewer.is-idle .control-bar--pc {
-  opacity: 0.55;
-}
-.viewer.is-idle .control-bar--pc:hover {
-  opacity: 1;
 }

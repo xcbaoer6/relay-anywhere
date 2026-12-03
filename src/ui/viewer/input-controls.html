@@ -1,41 +1,3 @@
-<!-- ===== 控制条：PC 悬浮 dock（可收起） ===== -->
-<div
-  class="control-bar control-bar--pc"
-  id="dock"
-  data-component="control-bar"
-  role="toolbar"
-  aria-label="快捷键"
->
-  <button
-    type="button"
-    class="key key--round"
-    data-toggle-dock
-    data-tip="收起 / 展开快捷键"
-    data-tip-pos="top"
-    aria-label="收起快捷键"
-  >
-    <svg class="i"><use href="#i-kbd" /></svg>
-  </button>
-  <span class="control-bar__sep"></span>
-  <div class="control-bar__keys">
-    <button type="button" class="key" data-key="Escape">Esc</button>
-    <button type="button" class="key" data-key="Tab">Tab</button>
-    <button
-      type="button"
-      class="key"
-      data-key="ControlLeft AltLeft Delete"
-      data-tip="Ctrl+Alt+Del"
-      data-tip-pos="top"
-    >
-      C+A+Del
-    </button>
-    <button type="button" class="key" data-key="AltLeft Tab">Alt+Tab</button>
-    <button type="button" class="key" data-key="MetaLeft">Win</button>
-    <button type="button" class="key" data-key="ControlLeft KeyC">Ctrl+C</button>
-    <button type="button" class="key" data-key="ControlLeft KeyV">Ctrl+V</button>
-  </div>
-</div>
-
 <!-- ===== 控制条：手机（tab 切换 修饰键 / 方向键） ===== -->
 <div
   class="control-bar control-bar--mobile"
@@ -169,3 +131,57 @@
     </div>
   </div>
 </aside>
+
+<!-- ===== 特殊键面板：粘滞修饰键 + 组合键 + ⌘ 映射开关 ===== -->
+<section
+  inert
+  class="key-panel"
+  id="keyPanel"
+  data-component="key-panel"
+  aria-label="特殊键"
+>
+  <div class="key-panel__head">
+    <span>特殊键</span>
+    <button type="button" class="ibtn ibtn--xs" data-close-panels aria-label="关闭">
+      <svg class="i"><use href="#i-x" /></svg>
+    </button>
+  </div>
+  <div class="key-panel__mods" role="group" aria-label="粘滞修饰键">
+    <button type="button" class="key key--mod" data-sticky="ControlLeft" aria-pressed="false">
+      Ctrl
+    </button>
+    <button type="button" class="key key--mod" data-sticky="AltLeft" aria-pressed="false">
+      Alt
+    </button>
+    <button type="button" class="key key--mod" data-sticky="ShiftLeft" aria-pressed="false">
+      Shift
+    </button>
+    <button type="button" class="key key--mod" data-sticky="MetaLeft" aria-pressed="false">
+      Super
+    </button>
+  </div>
+  <div class="key-panel__grid">
+    <button type="button" class="key" data-chord="escape">Esc</button>
+    <button type="button" class="key" data-chord="tab">Tab</button>
+    <button type="button" class="key" data-chord="ctrl-alt-del">Ctrl+Alt+Del</button>
+    <button type="button" class="key" data-chord="alt-tab">Alt+Tab</button>
+    <button type="button" class="key" data-chord="ctrl-c">Ctrl+C</button>
+    <button type="button" class="key" data-chord="ctrl-v">Ctrl+V</button>
+    <button type="button" class="key" data-chord="ctrl-shift-esc">Ctrl+Shift+Esc</button>
+    <button type="button" class="key" data-chord="print-screen">Print Screen</button>
+    <button type="button" class="key" data-chord="super-d">Super+D</button>
+  </div>
+  <div class="key-panel__switch-row">
+    <span>Use ⌘ as Ctrl</span>
+    <button
+      type="button"
+      class="switch"
+      data-cmd-switch
+      role="switch"
+      aria-checked="false"
+      aria-label="Use ⌘ as Ctrl"
+    >
+      <span class="switch__knob"></span>
+    </button>
+  </div>
+</section>
