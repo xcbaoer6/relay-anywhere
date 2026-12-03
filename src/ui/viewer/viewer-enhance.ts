@@ -65,9 +65,23 @@ export class ViewerEnhance {
   }
 
   setTier(tier: EnhanceTier): void {
+    this.applyTier(tier, true);
+  }
+
+  /**
+   * Brave renders the SR pass as a black frame, so there the top tier
+   * is not offered: an 'sr' request runs as 'sharpen' instead. The
+   * stored preference is left untouched — the clamp is re-applied on
+   * every load in that browser, and other browsers keep the choice.
+   */
+  clampSrToSharpen(): void {
+    if (this.tier === 'sr') this.applyTier('sharpen', false);
+  }
+
+  private applyTier(tier: EnhanceTier, persist: boolean): void {
     if (tier === this.tier) return;
     (this as { tier: EnhanceTier }).tier = tier;
-    this.preference.write(tier);
+    if (persist) this.preference.write(tier);
     this.policy.setRequested(tier);
     this.lastPresented = -1;
     this.stage.setEnhanceActive(tier !== 'off' && this.hooks.active());

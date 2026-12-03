@@ -34,6 +34,8 @@ export interface ViewerDeps {
   theme: ThemePreference;
   keys: KeyPreferences;
   enhance: EnhancePreference;
+  /** Resolves true only in Brave, where the SR tier renders black. */
+  isBrave(): Promise<boolean>;
   createDecoder(canvas: HTMLCanvasElement): FrameDecoder | null;
   createEnhancer(): FrameEnhancer | null;
 }
@@ -41,6 +43,9 @@ export interface ViewerDeps {
 export class ViewerApp extends HTMLElement {
   private session: ViewerSession | null = null;
   private enhance: ViewerEnhance | null = null;
+  /** Set once Brave detection resolves: the SR tier is disabled and
+   * clamped to 'sharpen' there (it renders as a black frame). */
+  private brave = false;
   private input!: ViewerInputController;
   private controls!: ViewerControls;
   private stage!: ViewerStage;
@@ -205,6 +210,17 @@ export class ViewerApp extends HTMLElement {
       });
       this.enhance.start();
       this.syncEnhanceMenu();
+      void deps.isBrave().then(
+        (brave) => {
+          if (!brave) return;
+          this.brave = true;
+          this.enhance?.clampSrToSharpen();
+          this.syncEnhanceMenu();
+        },
+        () => {
+          // Detection is best-effort: standard behaviour stands.
+        },
+      );
     }
     this.startMetrics(deps);
   }
@@ -224,11 +240,19 @@ export class ViewerApp extends HTMLElement {
     if (!this.enhance) return;
     for (const item of all<HTMLElement>(this, '[data-enhance-tier]')) {
       item.setAttribute('aria-checked', String(item.dataset.enhanceTier === this.enhance.tier));
+      if (item.dataset.enhanceTier === 'sr') {
+        (item as HTMLButtonElement).disabled = this.brave;
+      }
     }
     const note = find<HTMLElement>(this, '[data-enhance-note]');
-    const reason = this.enhance.srAvailable ? null : this.enhance.srUnavailableReason;
-    note.hidden = !reason;
-    if (reason) note.textContent = `超分不可用：${reason}。已自动使用「清晰」。`;
+    let noteText: string | null = null;
+    if (this.brave) {
+      noteText = '「超分」在 Brave 下不可用。';
+    } else if (!this.enhance.srAvailable && this.enhance.srUnavailableReason) {
+      noteText = `超分不可用：${this.enhance.srUnavailableReason}。已自动使用「清晰」。`;
+    }
+    note.hidden = noteText === null;
+    if (noteText) note.textContent = noteText;
   }
 
   private bind(): void {

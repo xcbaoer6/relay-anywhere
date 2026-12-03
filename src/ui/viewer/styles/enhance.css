@@ -43,6 +43,10 @@
 .menu__item[data-enhance-tier] {
   position: relative;
 }
+.menu__item[data-enhance-tier]:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .menu__item[aria-checked='true']::before {
   content: '';
   position: absolute;
