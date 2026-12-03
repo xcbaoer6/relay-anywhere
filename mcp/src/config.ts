@@ -1,0 +1,33 @@
+// Bridge configuration, resolved once from the environment.
+// Every knob has a default that matches a standard host install.
+
+export interface BridgeConfig {
+  /** Port the bridge binds on localhost. The public route is the deploy layer's job. */
+  port: number;
+  /** Directory holding bridge state (token store). */
+  stateDir: string;
+  /** agent-desktop executable name or path. */
+  agentDesktopBin: string;
+  /** screen-relay executable name or path (used for session discovery only). */
+  screenRelayBin: string;
+  /** Per-call timeout for adapter subprocesses, milliseconds. */
+  adapterTimeoutMs: number;
+}
+
+function envInt(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+  const value = Number.parseInt(raw, 10);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+export function loadConfig(): BridgeConfig {
+  const home = process.env.HOME ?? ".";
+  return {
+    port: envInt("RELAY_MCP_PORT", 8090),
+    stateDir: process.env.RELAY_MCP_STATE_DIR ?? `${home}/.relay-anywhere-mcp`,
+    agentDesktopBin: process.env.AGENT_DESKTOP_BIN ?? "agent-desktop",
+    screenRelayBin: process.env.SCREEN_RELAY_BIN ?? "screen-relay",
+    adapterTimeoutMs: envInt("RELAY_MCP_ADAPTER_TIMEOUT_MS", 30_000),
+  };
+}
