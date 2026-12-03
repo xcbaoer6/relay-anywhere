@@ -1,0 +1,10 @@
+# Local-only assets: architecture and design documents, tests,
+# verification evidence and acceptance records. They live only in the
+# owner's local project folder and are never committed to this
+# repository.
+/docs/
+/tests/
+/test/
+/doc/
+/AGENTS.md
+/ARCHITECTURE.md
