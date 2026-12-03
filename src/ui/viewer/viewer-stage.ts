@@ -95,18 +95,18 @@ export class ViewerStage extends HTMLElement {
     const motion = 'onpointerrawupdate' in window ? 'pointerrawupdate' : 'pointermove';
     c.addEventListener(motion, (event) => {
       if (!this.canInput || !(event instanceof PointerEvent)) return;
-      if (event.pointerType === 'touch' && this.touches.has(event.pointerId)) {
-        this.touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
-        if (this.scrolling) {
-          this.feedScroll();
-          return;
-        }
-        if (this.pendingTouch?.id === event.pointerId) {
-          this.pendingTouch.x = event.clientX;
-          this.pendingTouch.y = event.clientY;
-          return;
-        }
-      }
+      if (event.pointerType === 'touch' && this.touchMove(event)) return;
+      const pos = this.coords(event, c.hasPointerCapture(event.pointerId));
+      if (!pos) return;
+      this.onGesture?.({ kind: 'move', ...pos, discrete: false });
+    });
+    // pointerrawupdate does not fire for touch pointers in every browser;
+    // touch moves are also routed through pointermove. Duplicates are
+    // harmless: scroll deltas come from absolute midpoints (a repeat is a
+    // zero delta) and the mapper coalesces plain moves between flushes.
+    c.addEventListener('pointermove', (event) => {
+      if (!this.canInput || event.pointerType !== 'touch') return;
+      if (this.touchMove(event)) return;
       const pos = this.coords(event, c.hasPointerCapture(event.pointerId));
       if (!pos) return;
       this.onGesture?.({ kind: 'move', ...pos, discrete: false });
@@ -193,6 +193,22 @@ export class ViewerStage extends HTMLElement {
       event.preventDefault();
       this.onGesture?.({ kind: 'keyup', code: event.code, discrete: true });
     });
+  }
+
+  /** Route a touch move; returns true when the move was consumed. */
+  private touchMove(event: PointerEvent): boolean {
+    if (!this.touches.has(event.pointerId)) return false;
+    this.touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (this.scrolling) {
+      this.feedScroll();
+      return true;
+    }
+    if (this.pendingTouch?.id === event.pointerId) {
+      this.pendingTouch.x = event.clientX;
+      this.pendingTouch.y = event.clientY;
+      return true;
+    }
+    return false;
   }
 
   private dropPendingTouch(): void {
