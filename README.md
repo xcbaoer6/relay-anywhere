@@ -1,5 +1,7 @@
 # relay-anywhere
 
+English | [简体中文](README.zh-CN.md)
+
 **Control a desktop from anywhere — if it has a browser, it can be the controller.**
 
 relay-anywhere builds on the [screen-relay](https://github.com/vercel-labs/screen-relay)
