@@ -1,0 +1,20 @@
+# Form-A splitter for the Cloudflare Tunnel route.
+#
+# Caddy listens on loopback HTTP only. cloudflared terminates the public
+# HTTPS connection and forwards plain HTTP to this port, so Caddy needs
+# no certificate and no public port of its own.
+#
+# Replace /absolute/path/to/relay-anywhere/dist with the absolute path
+# of the directory produced by `npm run build`.
+# Validate before use: caddy validate --config Caddyfile --adapter caddyfile
+
+http://127.0.0.1:8081 {
+	@engine path /capabilities /metrics /screenshot.png /input /clipboard /grants/* /stream /control
+	handle @engine {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle {
+		root * /absolute/path/to/relay-anywhere/dist
+		file_server
+	}
+}

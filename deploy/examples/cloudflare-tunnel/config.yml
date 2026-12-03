@@ -1,0 +1,20 @@
+# cloudflared configuration for a named (account) tunnel.
+#
+# Replace before use:
+#   - the tunnel UUID with the one printed by `cloudflared tunnel create`
+#   - the credentials-file path with the JSON file that command wrote
+#   - desktop.example.com with your own hostname (a DNS name in a zone
+#     managed by your Cloudflare account)
+#
+# The tunnel forwards everything for the hostname to the local Caddy
+# splitter (see the Caddyfile next to this file), which serves the
+# portal and proxies the engine on the same origin.
+
+tunnel: 00000000-0000-0000-0000-000000000000
+credentials-file: /home/you/.cloudflared/00000000-0000-0000-0000-000000000000.json
+
+ingress:
+  - hostname: desktop.example.com
+    service: http://127.0.0.1:8081
+  # Catch-all rule (required, must stay last):
+  - service: http_status:404

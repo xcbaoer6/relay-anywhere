@@ -1,0 +1,21 @@
+# Form-A splitter for the Tailscale route.
+#
+# Identical in shape to the Cloudflare Tunnel example: Caddy listens on
+# loopback HTTP only and puts the portal and the engine on one origin.
+# Tailscale Serve (see README.md in this folder) terminates the tailnet
+# HTTPS connection and forwards plain HTTP to this port.
+#
+# Replace /absolute/path/to/relay-anywhere/dist with the absolute path
+# of the directory produced by `npm run build`.
+# Validate before use: caddy validate --config Caddyfile --adapter caddyfile
+
+http://127.0.0.1:8081 {
+	@engine path /capabilities /metrics /screenshot.png /input /clipboard /grants/* /stream /control
+	handle @engine {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle {
+		root * /absolute/path/to/relay-anywhere/dist
+		file_server
+	}
+}
