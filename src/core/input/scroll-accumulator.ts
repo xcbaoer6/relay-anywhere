@@ -11,7 +11,7 @@ export class ScrollAccumulator {
     this.remainder += deltaPx;
     const steps = Math.trunc(this.remainder / this.pxPerStep);
     if (steps !== 0) this.remainder -= steps * this.pxPerStep;
-    return steps;
+    return steps === 0 ? 0 : steps; // normalize -0
   }
 
   reset(): void {
