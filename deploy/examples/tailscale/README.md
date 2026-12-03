@@ -84,3 +84,9 @@ Cloudflare Tunnel route instead.
 - If the portal loads but the desktop never connects, check that the
   engine's `--public` origin exactly matches the tailnet name in the
   address bar.
+- If the tailnet address returns a blank page (an empty 200
+  response), the Caddyfile site address has been narrowed to a
+  specific host. It must stay `:8081` with `bind 127.0.0.1`: Serve
+  forwards the tailnet hostname in the Host header, and Caddy matches
+  sites by host, so a host-qualified site address never matches
+  Serve traffic.

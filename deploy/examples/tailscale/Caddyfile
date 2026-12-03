@@ -9,7 +9,16 @@
 # of the directory produced by `npm run build`.
 # Validate before use: caddy validate --config Caddyfile --adapter caddyfile
 
-http://127.0.0.1:8081 {
+# The site address is deliberately just a port, with no host part.
+# Tailscale Serve forwards requests carrying the tailnet hostname in
+# the Host header; a site address that names a host (for example
+# http://127.0.0.1:8081) only matches requests for that exact host and
+# answers everything else with an empty 200 — the page would open but
+# stay blank. The `bind` directive below is what keeps the listener
+# itself on loopback.
+
+:8081 {
+	bind 127.0.0.1
 	@engine path /capabilities /metrics /screenshot.png /input /clipboard /grants/* /stream /control
 	handle @engine {
 		reverse_proxy 127.0.0.1:8080

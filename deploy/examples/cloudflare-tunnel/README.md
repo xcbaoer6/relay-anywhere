@@ -95,3 +95,8 @@ anything you rely on.
 - If the portal loads but the desktop never connects, the usual cause
   is a `--public` origin that does not exactly match the hostname in
   the browser's address bar. Fix the engine side, not the tunnel.
+- If the public address returns a blank page (an empty 200 response),
+  the Caddyfile site address has been narrowed to a specific host. It
+  must stay `:8081` with `bind 127.0.0.1`: the tunnel forwards the
+  public hostname in the Host header, and Caddy matches sites by host,
+  so a host-qualified site address never matches tunnel traffic.
