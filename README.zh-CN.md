@@ -15,24 +15,39 @@ AI 智能体也好，都能看、能点、能打字、能截图。
 
 ## 状态
 
-**v0.1.2 已经发布**，这一版是手机控制的大更新。被控屏幕上现在会画出
-真实光标，手指点到哪儿看得见；手机上的控制布局换了新样子：左边是
-十字方向键，右边是一簇技能钮，摇杆退场；顶栏和底栏能收成悬浮小圆，
-控制条只占中间一段，不跟左右两簇打架；Esc 和特殊键搬到了屏幕左缘，
-技能簇里补了 Enter 键；长按能拖动整个远端画面，手机一转屏，画面
-自动复位；打字走一张紧凑的小卡片；还多了一条画质增强线——高质量
-缩放加自适应锐化，静止画面还能再上一档超分，720p 的流看着接近 2K。
-门户的会话切换和弹窗也顺手修好了。该跑通的链路都跑通了：
+**v0.2.0 已经发布**，这一版的主角是 agent。relay-anywhere 现在自带一个
+MCP 服务：你自己的 AI agent 连上它，就能操作你在浏览器里看着的同一块
+桌面——你怎么用鼠标，它就怎么用工具。
+
+- **一个 MCP，两种操作方式。** 能读懂界面的走语义路线：经
+  [agent-desktop](https://github.com/vercel-labs/agent-desktop) 适配器
+  读无障碍树、按元素点击和打字；界面树看不见的地方（canvas、游戏、
+  自绘界面），走 relay 自己的画面通道截图、按坐标点按，两条路兜底。
+- **控制权永远只有一个主人。** agent、浏览器前的人、主机上的命令行，
+  共用引擎那一个控制会话。真人一旦接管，agent 的写操作立刻停手，
+  回一句明确的 `HUMAN_HAS_CONTROL`，不跟人抢鼠标。
+- **交活要带证据，不许空口汇报。** 服务连上时先给 agent 发一份操作
+  守则：先看再动手、每步做完复核、收尾必须调 `task_done`——它会当场
+  截一张结果图，附在完成报告里。
+- **令牌进门。** MCP 入口用令牌鉴权：只存哈希、签发时只露一次面、
+  随时可吊销，而且吊销立即生效，连已经连着的客户端也一起断。
+- **一条命令装齐。** `./install.sh` 在 Linux 主机上把引擎、语义适配器、
+  MCP 桥一次装好、全部拉起来、自检一遍，最后把观看链接、MCP 地址、
+  令牌和一份能直接粘贴的 agent 配置打印出来。
+
+现在验通的链路是四条：
 
 1. 主机上跑着一个 screen-relay 会话；
 2. 拿手机或电脑的浏览器打开门户和查看器；
 3. 看桌面、接管、操作、完事释放——还能发限时授权链接，对方用完、你吊销、
-   或者时间一到，链接自己就废了。
+   或者时间一到，链接自己就废了；
+4. agent 走 MCP 连进来，在同一条「单一主人」规矩下操作同一块桌面，
+   干完活带图交卷。
 
-发布之前，这条链路对着一台真的 screen-relay 引擎、走一个公网隧道地址，
+发布之前，两条链路都对着一台真的 screen-relay 引擎、走公网隧道地址，
 从头到尾实测过。这一版到底包含什么、哪些地方还有限制，
-[v0.1.2 发布说明](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.1.2)
-里都写清楚了，不藏着。后面还要做的平台工作，范围定了就记在仓库的 issues 里。
+[v0.2.0 发布说明](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.2.0)
+里都写清楚了，不藏着。
 
 ## 快速上手——大约 10 分钟跑通
 
@@ -82,6 +97,52 @@ AI 智能体也好，都能看、能点、能打字、能截图。
 主机没有公网地址？或者你想从外网访问家里、公司里的主机？下面两个
 [远程访问配方](#远程访问配方)挑一个就行——它们只改第 3 步那个地址怎么
 被够到，其他步骤一个字都不用动。
+
+## 让 agent 来操作——MCP
+
+MCP 桥跑在主机上、贴着桌面会话，给 agent 的是一整套操作桌面的工具：
+
+- **看**：`list_windows`、`snapshot`、`find_element`、`get_element`
+  读无障碍树；`screenshot` 直接看屏幕本身。
+- **按元素动手**：`click`、`type_text`、`set_value`、`press_key`、
+  `scroll`、`launch_app`、`close_app`、`focus_window`。
+- **按坐标动手**：`pointer_click`、`pointer_move`、`pointer_type`、
+  `pointer_key`、`pointer_scroll`，走 relay 的控制会话，专治界面树
+  看不见的表面。
+- **守规矩**：`control_request` / `control_release` / `control_status`
+  管控制权归谁；`task_done` 收尾交活，自带一张结果截图。
+
+**安装（Linux）**：把这个仓库拉到主机上，跑一句：
+
+```sh
+./install.sh
+```
+
+脚本会装好 Node.js 22（缺了才装）、锁定版本的 `screen-relay` 和
+`agent-desktop`，把 `mcp/` 里的桥构建好、注册成 systemd 服务，
+拉起桌面会话，自检，最后打印你需要的一切：观看链接、MCP 地址
+（默认 `http://127.0.0.1:8090/mcp`）、令牌，以及两种 agent 配置——
+支持 HTTP MCP 的 agent 用远程版，只认 stdio 的用仓库自带的垫片
+（`mcp/dist/shim.js`）。把配置粘进你的 agent，就算接上了。
+
+令牌随时在主机上管理：
+
+```sh
+node /opt/relay-anywhere/mcp-bridge/dist/server.js token issue --name <名字>
+node /opt/relay-anywhere/mcp-bridge/dist/server.js token list
+node /opt/relay-anywhere/mcp-bridge/dist/server.js token revoke <id 或名字>
+```
+
+几句要紧的：
+
+- 令牌是 MCP 入口唯一的钥匙，拿到它的人就能指挥 agent 操作这块
+  桌面。端口只放在你信得过的网络里，或者跟门户一样，藏到隧道 /
+  反向代理后面去。
+- Linux 上的 Chromium 系浏览器有个脾气：桌面不开无障碍开关，它就
+  不肯交出界面树。`install.sh` 会替你打开；没开的话，浏览器窗口在
+  语义工具眼里是隐形的（截图和坐标工具照样能用）。
+- 这套 MCP 融合目前在 Linux 主机上验通；Mac / Windows 主机先用
+  浏览器那条路，MCP 的验证还没轮到它们。
 
 ## 同源部署（形态 A）
 

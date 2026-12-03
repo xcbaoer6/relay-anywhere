@@ -16,30 +16,44 @@ browser entry point, no per-platform client apps.
 
 ## Status
 
-**v0.1.2 is released** — the mobile control update. New in this version:
-the shared pointer position is drawn on the controlled screen, so touch
-users can see where they are pointing; a new mobile control layout (a
-D-pad on the left, a skill cluster on the right) replaces the joystick;
-the top and bottom bars collapse into floating orbs, and the middle
-segment of the control bar stays clear of both control clusters; Esc and
-special-keys buttons sit on the left edge, with an Enter key in the skill
-cluster; long-press drag pans the remote screen, and rotating the phone
-resets the view; a compact card handles on-screen text input; and an
-image enhancement pipeline — high-quality scaling with adaptive
-sharpening, plus an optional super-resolution tier for still frames —
-makes a 720p stream read closer to 2K. Portal session tabs and popovers
-were fixed along the way. It delivers the verified end-to-end path:
+**v0.2.0 is released** — the agent-control update. relay-anywhere now
+ships an MCP server that lets your own AI agent operate the same desktop
+you watch in the browser:
+
+- **One MCP, two ways to act.** Semantic control (read the accessibility
+  tree, click and type by element) through an
+  [agent-desktop](https://github.com/vercel-labs/agent-desktop) adapter,
+  plus the relay's own screen channel for screenshots and raw pointer
+  input where the tree is blind (canvas, games, custom-drawn surfaces).
+- **One control owner at a time.** The agent, a person in the viewer and
+  the host CLI share the engine's single control session. When a person
+  takes control, the agent's writes stop with a clear
+  `HUMAN_HAS_CONTROL` answer instead of fighting for the mouse.
+- **Evidence, not claims.** The server hands every connected agent an
+  operating guide: look before you act, re-check after each step, and
+  finish with `task_done`, which attaches a fresh screenshot of the
+  result to the completion report.
+- **Token access.** The MCP endpoint is protected by bearer tokens that
+  are stored hashed, shown once when issued, and revocable at any time;
+  revocation takes effect immediately, including for connected clients.
+- **One-command install.** `./install.sh` installs the engine, the
+  semantic adapter and the MCP bridge on a Linux host, starts
+  everything, runs self-checks, and prints the watch link, the MCP
+  endpoint, the token and a ready-to-paste agent configuration.
+
+The verified paths now are:
 
 1. A screen-relay session running on a host desktop.
 2. The portal and viewer opened from a mobile or desktop browser.
 3. Watch, take control, operate the desktop, release control — plus
    time-limited grant links that end on revocation or expiry.
+4. An agent connected over MCP operating the same desktop under the
+   same single-owner rule, with screenshot evidence for its work.
 
-The full path was exercised against a real screen-relay engine through a
-public tunnel address for the release; see the
-[v0.1.2 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.1.2)
-for what is included and the known limitations, stated plainly. Further
-platform work is tracked in the repository issues as it is scoped.
+Both paths were exercised end to end against a real screen-relay engine
+through a public tunnel address for this release; see the
+[v0.2.0 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.2.0)
+for what is included and the known limitations, stated plainly.
 
 ## Quick start — working in about 10 minutes
 
@@ -96,6 +110,58 @@ to install, no account to create.
 Host has no public address, or you want to reach it from outside your
 network? Pick one of the two [remote access recipes](#remote-access-recipes)
 below — they change how the address in step 3 is reached, nothing else.
+
+## Agent control over MCP
+
+The MCP bridge runs on the host, next to the desktop session, and gives
+an agent a single tool surface for the whole desktop:
+
+- **See** — `list_windows`, `snapshot`, `find_element`, `get_element`
+  read the accessibility tree; `screenshot` returns the actual screen.
+- **Act semantically** — `click`, `type_text`, `set_value`, `press_key`,
+  `scroll`, `launch_app`, `close_app`, `focus_window` work on elements.
+- **Act by coordinates** — `pointer_click`, `pointer_move`,
+  `pointer_type`, `pointer_key`, `pointer_scroll` go through the relay
+  control session for surfaces the tree cannot see.
+- **Stay honest** — `control_request` / `control_release` /
+  `control_status` manage the single control owner, and `task_done`
+  closes a task with a screenshot of the result attached.
+
+**Install (Linux).** From a checkout of this repository:
+
+```sh
+./install.sh
+```
+
+The script installs Node.js 22 if needed, `screen-relay` and
+`agent-desktop` (pinned), builds the bridge in `mcp/`, registers it as a
+systemd service, starts the desktop session, runs self-checks, issues
+the first MCP token and prints everything you need: the watch link, the
+MCP endpoint (`http://127.0.0.1:8090/mcp` by default), the token, and
+agent configuration in two forms — remote MCP for agents that support
+HTTP servers, and a stdio shim (`mcp/dist/shim.js`) for agents that only
+speak stdio. Connecting an agent is one paste of that configuration.
+
+Manage tokens from the host at any time:
+
+```sh
+node /opt/relay-anywhere/mcp-bridge/dist/server.js token issue --name <name>
+node /opt/relay-anywhere/mcp-bridge/dist/server.js token list
+node /opt/relay-anywhere/mcp-bridge/dist/server.js token revoke <id-or-name>
+```
+
+Notes that matter:
+
+- The token is the only credential for the MCP endpoint, and whoever
+  holds it can drive the desktop through an agent. Keep the port on
+  trusted networks, or put it behind the same tunnel or reverse proxy
+  as the portal.
+- On Linux, Chromium-based browsers publish their accessibility tree
+  only when the desktop's assistive-technology setting is on;
+  `install.sh` sets it. Without it, browser windows stay invisible to
+  semantic control (screenshots and pointer tools still work).
+- The fused MCP setup is verified on Linux hosts. macOS and Windows
+  hosts run the browser path today; their MCP verification is pending.
 
 ## Same-origin deployment (form A)
 
