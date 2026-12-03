@@ -3,6 +3,7 @@
 // about transports. Discrete gestures are flagged so the app can flush them
 // immediately (input latency budget), moves are coalesced by the mapper.
 import { define } from '../shared/dom.js';
+import { ScrollAccumulator } from '../../core/input/scroll-accumulator.js';
 import type { CursorMessage } from '../../core/protocol/nsl1.js';
 
 export interface Gesture {
@@ -23,7 +24,11 @@ export class ViewerStage extends HTMLElement {
   canInput = false;
   onCancel: (() => void) | null = null;
   readonly canvas = document.createElement('canvas');
-  private wheelRemainder = 0;
+  private wheelAcc = new ScrollAccumulator();
+  private touchScrollAcc = new ScrollAccumulator();
+  private touches = new Map<number, { x: number; y: number }>();
+  private scrolling = false;
+  private scrollMidY = 0;
 
   connectedCallback(): void {
     this.canvas.tabIndex = 0;
@@ -51,6 +56,15 @@ export class ViewerStage extends HTMLElement {
       if (!this.canInput) return;
       c.focus();
       c.setPointerCapture(event.pointerId);
+      if (event.pointerType === 'touch') {
+        this.touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        event.preventDefault();
+        if (this.touches.size === 2) {
+          this.beginScroll();
+          return;
+        }
+        if (this.touches.size > 2) return;
+      }
       const pos = this.coords(event);
       const button = BUTTONS[event.button];
       if (!pos || !button) return;
@@ -61,18 +75,39 @@ export class ViewerStage extends HTMLElement {
     const motion = 'onpointerrawupdate' in window ? 'pointerrawupdate' : 'pointermove';
     c.addEventListener(motion, (event) => {
       if (!this.canInput || !(event instanceof PointerEvent)) return;
+      if (event.pointerType === 'touch' && this.touches.has(event.pointerId)) {
+        this.touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        if (this.scrolling) {
+          this.feedScroll();
+          return;
+        }
+      }
       const pos = this.coords(event, c.hasPointerCapture(event.pointerId));
       if (!pos) return;
       this.onGesture?.({ kind: 'move', ...pos, discrete: false });
     });
     c.addEventListener('pointerup', (event) => {
       if (!this.canInput) return;
+      if (event.pointerType === 'touch' && this.touches.delete(event.pointerId)) {
+        if (this.scrolling) {
+          if (this.touches.size === 0) this.endScroll();
+          return; // the button was already released when scroll mode began
+        }
+      }
       const pos = this.coords(event, true);
       const button = BUTTONS[event.button];
       if (!pos || !button) return;
       this.onGesture?.({ kind: 'up', button, ...pos, discrete: true });
     });
-    c.addEventListener('pointercancel', () => this.onCancel?.());
+    c.addEventListener('pointercancel', (event) => {
+      if (event.pointerType === 'touch' && this.touches.delete(event.pointerId)) {
+        if (this.scrolling) {
+          if (this.touches.size === 0) this.endScroll();
+          return;
+        }
+      }
+      this.onCancel?.();
+    });
     c.addEventListener('blur', () => this.onCancel?.());
     c.addEventListener('contextmenu', (event) => {
       if (this.canInput) event.preventDefault();
@@ -90,10 +125,8 @@ export class ViewerStage extends HTMLElement {
             : 'vertical';
         const raw = axis === 'horizontal' ? event.deltaX : event.deltaY;
         const scaled = event.deltaMode === 1 ? raw * 33 : raw;
-        this.wheelRemainder += scaled;
-        const steps = Math.trunc(this.wheelRemainder / 100);
+        const steps = this.wheelAcc.add(scaled);
         if (steps !== 0) {
-          this.wheelRemainder -= steps * 100;
           this.onGesture?.({
             kind: 'wheel',
             axis,
@@ -115,6 +148,49 @@ export class ViewerStage extends HTMLElement {
       if (!this.canInput || event.code === 'F5' || event.code === 'F12') return;
       event.preventDefault();
       this.onGesture?.({ kind: 'keyup', code: event.code, discrete: true });
+    });
+  }
+
+  /** Second touch landed: release the first finger's button, switch to scroll. */
+  private beginScroll(): void {
+    const [first] = this.touches.values();
+    const pos = first ? this.coords({ clientX: first.x, clientY: first.y }, true) : null;
+    if (pos) this.onGesture?.({ kind: 'up', button: 1, ...pos, discrete: true });
+    this.scrolling = true;
+    this.scrollMidY = this.midpoint().y;
+    this.touchScrollAcc.reset();
+  }
+
+  private endScroll(): void {
+    this.scrolling = false;
+    this.touchScrollAcc.reset();
+  }
+
+  private midpoint(): { x: number; y: number } {
+    let x = 0;
+    let y = 0;
+    for (const point of this.touches.values()) {
+      x += point.x;
+      y += point.y;
+    }
+    const n = Math.max(1, this.touches.size);
+    return { x: x / n, y: y / n };
+  }
+
+  /** Fingers sliding up scroll the remote view down (natural scrolling). */
+  private feedScroll(): void {
+    const mid = this.midpoint();
+    const steps = this.touchScrollAcc.add(-(mid.y - this.scrollMidY));
+    this.scrollMidY = mid.y;
+    if (steps === 0) return;
+    const pos = this.coords({ clientX: mid.x, clientY: mid.y }, true);
+    if (!pos) return;
+    this.onGesture?.({
+      kind: 'wheel',
+      axis: 'vertical',
+      deltaSteps: Math.max(-10, Math.min(10, -steps)),
+      ...pos,
+      discrete: true,
     });
   }
 
