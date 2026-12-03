@@ -19,6 +19,10 @@ export interface Gesture {
 
 const BUTTONS: Record<number, 1 | 2 | 3 | undefined> = { 0: 1, 1: 2, 2: 3 };
 
+/** A first touch's button-down is held back this long so a second finger
+ * can turn the gesture into a two-finger scroll without firing a click. */
+const TOUCH_DOWN_DEFER_MS = 120;
+
 export class ViewerStage extends HTMLElement {
   onGesture: ((gesture: Gesture) => void) | null = null;
   canInput = false;
@@ -29,6 +33,8 @@ export class ViewerStage extends HTMLElement {
   private touches = new Map<number, { x: number; y: number }>();
   private scrolling = false;
   private scrollMidY = 0;
+  private pendingTouch: { id: number; x: number; y: number; timer: number } | null = null;
+  private downTouchId = -1;
 
   connectedCallback(): void {
     this.canvas.tabIndex = 0;
@@ -60,10 +66,24 @@ export class ViewerStage extends HTMLElement {
         this.touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
         event.preventDefault();
         if (this.touches.size === 2) {
+          this.dropPendingTouch();
           this.beginScroll();
           return;
         }
         if (this.touches.size > 2) return;
+        // Single touch: defer the button-down briefly (see TOUCH_DOWN_DEFER_MS).
+        const id = event.pointerId;
+        const timer = window.setTimeout(() => {
+          if (this.pendingTouch?.id !== id) return;
+          const pending = this.pendingTouch;
+          this.pendingTouch = null;
+          const pos = this.coords({ clientX: pending.x, clientY: pending.y }, true);
+          if (!pos) return;
+          this.downTouchId = id;
+          this.onGesture?.({ kind: 'down', button: 1, ...pos, discrete: true });
+        }, TOUCH_DOWN_DEFER_MS);
+        this.pendingTouch = { id, x: event.clientX, y: event.clientY, timer };
+        return;
       }
       const pos = this.coords(event);
       const button = BUTTONS[event.button];
@@ -81,6 +101,11 @@ export class ViewerStage extends HTMLElement {
           this.feedScroll();
           return;
         }
+        if (this.pendingTouch?.id === event.pointerId) {
+          this.pendingTouch.x = event.clientX;
+          this.pendingTouch.y = event.clientY;
+          return;
+        }
       }
       const pos = this.coords(event, c.hasPointerCapture(event.pointerId));
       if (!pos) return;
@@ -93,6 +118,17 @@ export class ViewerStage extends HTMLElement {
           if (this.touches.size === 0) this.endScroll();
           return; // the button was already released when scroll mode began
         }
+        if (this.pendingTouch?.id === event.pointerId) {
+          // Quick tap: the deferred down never fired — emit the pair now.
+          this.dropPendingTouch();
+          const pos = this.coords(event, true);
+          if (pos) {
+            this.onGesture?.({ kind: 'down', button: 1, ...pos, discrete: true });
+            this.onGesture?.({ kind: 'up', button: 1, ...pos, discrete: true });
+          }
+          return;
+        }
+        if (this.downTouchId === event.pointerId) this.downTouchId = -1;
       }
       const pos = this.coords(event, true);
       const button = BUTTONS[event.button];
@@ -105,10 +141,18 @@ export class ViewerStage extends HTMLElement {
           if (this.touches.size === 0) this.endScroll();
           return;
         }
+        if (this.pendingTouch?.id === event.pointerId) {
+          this.dropPendingTouch();
+          return;
+        }
+        if (this.downTouchId === event.pointerId) this.downTouchId = -1;
       }
       this.onCancel?.();
     });
-    c.addEventListener('blur', () => this.onCancel?.());
+    c.addEventListener('blur', () => {
+      this.dropPendingTouch();
+      this.onCancel?.();
+    });
     c.addEventListener('contextmenu', (event) => {
       if (this.canInput) event.preventDefault();
     });
@@ -151,11 +195,21 @@ export class ViewerStage extends HTMLElement {
     });
   }
 
-  /** Second touch landed: release the first finger's button, switch to scroll. */
+  private dropPendingTouch(): void {
+    if (!this.pendingTouch) return;
+    clearTimeout(this.pendingTouch.timer);
+    this.pendingTouch = null;
+  }
+
+  /** Second touch landed: release the first finger's button (if it was ever
+   * sent), then switch to scroll mode. */
   private beginScroll(): void {
-    const [first] = this.touches.values();
-    const pos = first ? this.coords({ clientX: first.x, clientY: first.y }, true) : null;
-    if (pos) this.onGesture?.({ kind: 'up', button: 1, ...pos, discrete: true });
+    if (this.downTouchId >= 0) {
+      const [first] = this.touches.values();
+      const pos = first ? this.coords({ clientX: first.x, clientY: first.y }, true) : null;
+      if (pos) this.onGesture?.({ kind: 'up', button: 1, ...pos, discrete: true });
+      this.downTouchId = -1;
+    }
     this.scrolling = true;
     this.scrollMidY = this.midpoint().y;
     this.touchScrollAcc.reset();
