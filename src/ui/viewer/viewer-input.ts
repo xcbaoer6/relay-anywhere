@@ -1,7 +1,14 @@
 // Viewer input controller: gestures -> InputMapper -> batched stream writes.
 // Flush policy (latency budget): discrete gestures flush on a microtask
 // after discrete events; pointer moves flush on the next frame or after a short deadline.
+// Sticky panel modifiers live in the core StickyModifiers machine: armed
+// ones are consumed (released) when a discrete action completes — a
+// pointer click (on button-up), a physical key press (on key-up), or a
+// chord — while locked ones stay held until toggled off.
 import { InputMapper } from '../../core/input/input-mapper.js';
+import { planChord } from '../../core/input/key-chords.js';
+import { mapKeyCode } from '../../core/input/key-mapping.js';
+import { StickyModifiers, type StickyState } from '../../core/input/sticky-modifiers.js';
 import { HID_KEYS } from '../../core/protocol/hid-keys.js';
 import { encodeInputBatch, textToEvents } from '../../core/protocol/input-records.js';
 import type { StreamHandle } from '../../ports/host-transport.js';
@@ -14,18 +21,40 @@ export interface InputHost {
 
 export class ViewerInputController {
   private mapper = new InputMapper();
-  private stickyHeld = new Set<number>();
+  private sticky = new StickyModifiers();
+  private cmdAsCtrl = false;
   private flushQueued = false;
   private frameRequest = 0;
   private flushDeadline = 0;
 
+  /** Notified whenever sticky state changes, so the UI can re-render keys. */
+  onStickyChange: (() => void) | null = null;
+
   constructor(private readonly host: InputHost) {}
+
+  setCmdAsCtrl(on: boolean): void {
+    this.cmdAsCtrl = on;
+  }
+
+  stickyState(code: number): StickyState {
+    return this.sticky.stateOf(code);
+  }
+
+  /** Cycle a panel sticky modifier (off -> armed -> locked -> off). */
+  toggleSticky(code: number): void {
+    if (!this.host.isHolding()) return;
+    const { down, up } = this.sticky.toggle(code);
+    for (const key of down) this.mapper.keyDown(key);
+    for (const key of up) this.mapper.keyUp(key);
+    this.scheduleFlush(true);
+    this.onStickyChange?.();
+  }
 
   gesture(gesture: Gesture): void {
     if (!this.host.isHolding()) return;
     switch (gesture.kind) {
       case 'keydown': {
-        const code = gesture.code ? HID_KEYS[gesture.code] : undefined;
+        const code = gesture.code ? HID_KEYS[mapKeyCode(gesture.code, this.cmdAsCtrl)] : undefined;
         if (code !== undefined) {
           this.mapper.keyDown(code);
           this.scheduleFlush(true);
@@ -33,9 +62,10 @@ export class ViewerInputController {
         break;
       }
       case 'keyup': {
-        const code = gesture.code ? HID_KEYS[gesture.code] : undefined;
+        const code = gesture.code ? HID_KEYS[mapKeyCode(gesture.code, this.cmdAsCtrl)] : undefined;
         if (code !== undefined) {
           this.mapper.keyUp(code);
+          this.consumeSticky();
           this.scheduleFlush(true);
         }
         break;
@@ -51,6 +81,7 @@ export class ViewerInputController {
         break;
       case 'up':
         this.mapper.buttonUp(gesture.button!, gesture.x!, gesture.y!);
+        this.consumeSticky();
         this.scheduleFlush(true);
         break;
       case 'wheel':
@@ -60,22 +91,12 @@ export class ViewerInputController {
     }
   }
 
-  chord(codes: number[]): void {
+  chord(codes: readonly number[]): void {
     if (!this.host.isHolding()) return;
-    for (const code of codes) this.mapper.keyDown(code);
-    for (let index = codes.length - 1; index >= 0; index -= 1) {
-      const code = codes[index]!;
-      if (!this.stickyHeld.has(code)) this.mapper.keyUp(code);
-    }
-    this.scheduleFlush(true);
-  }
-
-  stickyChange(codes: number[]): void {
-    if (!this.host.isHolding()) return;
-    const next = new Set(codes);
-    for (const code of next) if (!this.stickyHeld.has(code)) this.mapper.keyDown(code);
-    for (const code of this.stickyHeld) if (!next.has(code)) this.mapper.keyUp(code);
-    this.stickyHeld = next;
+    const plan = planChord(codes, new Set(this.sticky.heldCodes()));
+    for (const code of plan.down) this.mapper.keyDown(code);
+    for (const code of plan.up) this.mapper.keyUp(code);
+    this.consumeSticky();
     this.scheduleFlush(true);
   }
 
@@ -96,8 +117,17 @@ export class ViewerInputController {
 
   reset(): void {
     this.mapper.reset();
-    this.stickyHeld.clear();
+    this.sticky.reset();
     this.cancelScheduledFrame();
+    this.onStickyChange?.();
+  }
+
+  /** Release armed sticky modifiers after a completed action; locked stay. */
+  private consumeSticky(): void {
+    const released = this.sticky.consumeAction();
+    if (released.length === 0) return;
+    for (const code of released) this.mapper.keyUp(code);
+    this.onStickyChange?.();
   }
 
   private cancelScheduledFrame(): void {

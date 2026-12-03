@@ -1,5 +1,7 @@
+import { chordById } from '../../core/input/key-chords.js';
 import { HID_KEYS } from '../../core/protocol/hid-keys.js';
 import type { HostTransport, SessionRef } from '../../ports/host-transport.js';
+import type { KeyPreferences } from '../../ports/key-preferences.js';
 import { all, find } from '../shared/dom.js';
 import type { ViewerInputController } from './viewer-input.js';
 
@@ -8,17 +10,22 @@ export class ViewerControls {
   private clipboardRevision = 0;
   private busy = false;
   private holding = false;
-  private readonly modifiers: HTMLButtonElement[];
+  private readonly stickyButtons: HTMLButtonElement[];
 
   constructor(
     private readonly root: HTMLElement,
     private readonly session: SessionRef,
     private readonly host: HostTransport,
     private readonly input: ViewerInputController,
+    private readonly keys: KeyPreferences,
     private readonly focusStage: () => void,
   ) {
-    this.modifiers = all(root, '[data-mod]');
+    this.stickyButtons = all(root, '[data-mod], [data-sticky]');
+    this.input.onStickyChange = () => this.refreshStickyKeys();
+    this.input.setCmdAsCtrl(this.keys.readCmdAsCtrl());
     this.bind();
+    this.refreshStickyKeys();
+    this.refreshCmdSwitch();
   }
 
   get hasOpenPanel(): boolean {
@@ -42,10 +49,14 @@ export class ViewerControls {
     if (this.panel?.id === 'clipPanel') this.clipboardFeedback('远程剪贴板有更新。');
   }
 
-  resetModifiers(): void {
-    for (const button of this.modifiers) {
-      button.setAttribute('aria-pressed', 'false');
-      delete button.dataset.locked;
+  /** Re-render every sticky key (mobile bar + key panel) from core state. */
+  refreshStickyKeys(): void {
+    for (const button of this.stickyButtons) {
+      const code = HID_KEYS[button.dataset.mod ?? button.dataset.sticky!]!;
+      const state = this.input.stickyState(code);
+      button.setAttribute('aria-pressed', String(state !== 'off'));
+      if (state === 'locked') button.dataset.locked = 'true';
+      else delete button.dataset.locked;
     }
   }
 
@@ -56,7 +67,7 @@ export class ViewerControls {
     for (const node of all<HTMLTextAreaElement>(this.root, 'textarea')) node.value = '';
     this.clipboardFeedback('');
     this.clipboardFeedback('', true);
-    this.resetModifiers();
+    this.refreshStickyKeys();
   }
 
   private bind(): void {
@@ -64,26 +75,32 @@ export class ViewerControls {
       key.addEventListener('click', () => {
         const codes = key.dataset.key!.split(' ').map((code) => HID_KEYS[code]!);
         this.input.chord(codes);
-        this.clearOneShotModifiers();
         this.focusStage();
       });
     }
-    for (const button of this.modifiers) {
-      button.addEventListener('click', () => {
-        const pressed = button.getAttribute('aria-pressed') === 'true';
-        const locked = button.dataset.locked === 'true';
-        button.setAttribute('aria-pressed', String(!locked));
-        button.dataset.locked = String(pressed && !locked);
-        this.syncModifiers();
+    for (const key of all<HTMLButtonElement>(this.root, '[data-chord]')) {
+      key.addEventListener('click', () => {
+        const chord = chordById(key.dataset.chord!);
+        if (chord) this.input.chord(chord.codes);
+        this.focusStage();
       });
     }
-    find(this.root, '[data-toggle-dock]').addEventListener('click', (event) => {
-      const button = event.currentTarget as HTMLButtonElement;
-      const collapsed = find(this.root, '#dock').classList.toggle('is-collapsed');
-      find(this.root, '.control-bar__keys').inert = collapsed;
-      button.setAttribute('aria-label', collapsed ? '展开快捷键' : '收起快捷键');
-      button.setAttribute('aria-expanded', String(!collapsed));
-    });
+    for (const button of this.stickyButtons) {
+      button.addEventListener('click', () => {
+        this.input.toggleSticky(HID_KEYS[button.dataset.mod ?? button.dataset.sticky!]!);
+      });
+    }
+    for (const button of all(this.root, '[data-open-keys]')) {
+      button.addEventListener('click', () => this.openPanel('#keyPanel'));
+    }
+    for (const button of all<HTMLButtonElement>(this.root, '[data-cmd-switch]')) {
+      button.addEventListener('click', () => {
+        const on = button.getAttribute('aria-checked') !== 'true';
+        this.keys.writeCmdAsCtrl(on);
+        this.input.setCmdAsCtrl(on);
+        this.refreshCmdSwitch();
+      });
+    }
     find(this.root, '[data-open-clip]').addEventListener('click', () =>
       this.openPanel('#clipPanel'),
     );
@@ -121,19 +138,10 @@ export class ViewerControls {
     this.panel = null;
   }
 
-  private syncModifiers(): void {
-    this.input.stickyChange(
-      this.modifiers
-        .filter((button) => button.getAttribute('aria-pressed') === 'true')
-        .map((button) => HID_KEYS[button.dataset.mod!]!),
-    );
-  }
-
-  private clearOneShotModifiers(): void {
-    for (const button of this.modifiers) {
-      if (button.dataset.locked !== 'true') button.setAttribute('aria-pressed', 'false');
+  private refreshCmdSwitch(): void {
+    for (const button of all(this.root, '[data-cmd-switch]')) {
+      button.setAttribute('aria-checked', String(this.keys.readCmdAsCtrl()));
     }
-    this.syncModifiers();
   }
 
   private sendText(): void {

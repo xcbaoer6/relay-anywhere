@@ -2,6 +2,7 @@ import './ui/shared/tokens.css';
 import './ui/shared/foundation.css';
 import './ui/viewer/styles.css';
 import { IndexedDbSessionStore } from './adapters/browser/indexeddb-store.js';
+import { browserKeyPreferences } from './adapters/browser/key-preferences.js';
 import { resolveSharedSession } from './adapters/browser/shared-session.js';
 import { browserTheme } from './adapters/browser/theme-preference.js';
 import { LocalVault, MemoryVault } from './adapters/browser/vaults.js';
@@ -12,6 +13,7 @@ import { ViewerApp, type ViewerDeps } from './ui/viewer/viewer-app.js';
 async function resolveEntry(): Promise<ViewerDeps | null> {
   const browser = {
     theme: browserTheme,
+    keys: browserKeyPreferences,
     createDecoder: (canvas: HTMLCanvasElement) =>
       WebCodecsDecoder.supported() ? new WebCodecsDecoder(canvas) : null,
   };

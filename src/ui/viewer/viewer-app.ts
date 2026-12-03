@@ -2,6 +2,7 @@ import { ViewerSession } from '../../core/session/viewer-session.js';
 import { initialState, type MachineState } from '../../core/session/session-machine.js';
 import type { FrameDecoder } from '../../ports/frame-decoder.js';
 import type { HostTransport, SessionRef } from '../../ports/host-transport.js';
+import type { KeyPreferences } from '../../ports/key-preferences.js';
 import type { ThemePreference } from '../../ports/theme-preference.js';
 import { all, bindPopovers, bindTabs, define, find } from '../shared/dom.js';
 import symbols from '../shared/symbols.html?raw';
@@ -18,6 +19,7 @@ export interface ViewerDeps {
   session: SessionRef;
   title: string;
   theme: ThemePreference;
+  keys: KeyPreferences;
   createDecoder(canvas: HTMLCanvasElement): FrameDecoder | null;
 }
 
@@ -52,7 +54,7 @@ export class ViewerApp extends HTMLElement {
       isHolding: () => this.session?.snapshot.status === 'controlling',
       getStream: () => this.session?.stream ?? null,
     });
-    this.controls = new ViewerControls(this, deps.session, deps.host, this.input, () =>
+    this.controls = new ViewerControls(this, deps.session, deps.host, this.input, deps.keys, () =>
       this.stage.focusStage(),
     );
     this.controls.update(false);
@@ -93,7 +95,7 @@ export class ViewerApp extends HTMLElement {
       releaseInput: () => this.releaseInput(),
       resetInput: () => {
         this.input.reset();
-        this.controls.resetModifiers();
+        this.controls.refreshStickyKeys();
       },
       cursor: (cursor) => {
         if (cursor) this.stage.setCursor(cursor);
@@ -176,7 +178,7 @@ export class ViewerApp extends HTMLElement {
 
   private releaseInput(): void {
     this.input?.releaseAll();
-    this.controls?.resetModifiers();
+    this.controls?.refreshStickyKeys();
   }
 
   private renderState(state: MachineState): void {
