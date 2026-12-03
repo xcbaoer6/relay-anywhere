@@ -3,6 +3,22 @@
   "version": "0.1.0",
   "description": "Universal browser access layer for screen-relay desktop sessions.",
   "license": "AGPL-3.0-only",
+  "author": "Sift Bao (https://github.com/xcbaoer6)",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xcbaoer6/relay-anywhere.git"
+  },
+  "bugs": {
+    "url": "https://github.com/xcbaoer6/relay-anywhere/issues"
+  },
+  "homepage": "https://github.com/xcbaoer6/relay-anywhere#readme",
+  "keywords": [
+    "remote-desktop",
+    "remote-access",
+    "screen-relay",
+    "desktop-streaming",
+    "browser"
+  ],
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build",
