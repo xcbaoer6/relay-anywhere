@@ -14,15 +14,19 @@ browser entry point, no per-platform client apps.
 
 ## Status
 
-Early stage. The first milestone is a verified end-to-end path:
+**v0.1.0 is released** — the first public release. It delivers the verified
+end-to-end path:
 
 1. A screen-relay session running on a host desktop.
-2. The viewer opened from a mobile browser (Android and iOS).
-3. Take control, operate the desktop, release control — documented with
-   evidence, not just claims.
+2. The portal and viewer opened from a mobile or desktop browser.
+3. Watch, take control, operate the desktop, release control — plus
+   time-limited grant links that end on revocation or expiry.
 
-Further platform work (including additional host targets) is tracked in the
-repository issues as it is scoped.
+The full path was exercised against a real screen-relay engine through a
+public tunnel address for the release; see the
+[v0.1.0 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.1.0)
+for what is included and the known limitations, stated plainly. Further
+platform work is tracked in the repository issues as it is scoped.
 
 ## Quick start — working in about 10 minutes
 
