@@ -1,6 +1,6 @@
 {
   "name": "relay-anywhere",
-  "version": "0.3.0",
+  "version": "0.3.0_1",
   "description": "Universal browser access layer for screen-relay desktop sessions.",
   "license": "AGPL-3.0-only",
   "author": "Sift Bao (https://github.com/xcbaoer6)",
