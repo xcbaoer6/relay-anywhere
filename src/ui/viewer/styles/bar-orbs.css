@@ -1,20 +1,14 @@
-/* Bar orbs: when a bar (top bar / input bar) is tucked away it leaves
-   one small floating circle — top-left for the top bar (the mascot's
-   corner avatar owns the top-right), and for the input bar a keyboard
-   toggle on the left edge, above the direction pad (the input segment
-   is collapsed by default; this toggle is its only visible trace).
-   Tapping an orb summons its bar back as an overlay. The top orb
-   steps aside while summoned; the input toggle never moves — it keeps
-   its left-edge anchor above the expanded segment, ringed with the
-   accent colour, and a second tap tucks the segment away again.
-   Visibility is driven by the viewer's data-orb-top / data-orb-bottom
-   attributes ('shown' = tucked, 'open' = summoned), set by the app
-   alongside the bars' .is-orb class. */
+/* Top-bar orb: when the top bar is tucked away it leaves one small
+   floating circle at the top-left (the mascot's corner avatar owns
+   the top-right). Tapping the orb summons the bar back as an overlay;
+   while summoned the orb steps aside, ringed with the accent colour,
+   and a second tap tucks the bar away again. Visibility is driven by
+   the viewer's data-orb-top attribute ('shown' = tucked, 'open' =
+   summoned), set by the app alongside the bar's .is-orb class. */
 .bar-orb {
   position: absolute;
-  /* Above the touch pads (their fan containers span the bottom corners
-     and would swallow the tap) and the bars themselves, below the
-     panels (30) that must cover everything when open. */
+  /* Above the stage and the bar itself, below the panels (30) that
+     must cover everything when open. */
   z-index: 26;
   width: 44px;
   height: 44px;
@@ -41,24 +35,13 @@
   width: 30px;
   height: 30px;
 }
-.bar-orb svg.i {
-  width: 20px;
-  height: 20px;
-}
 .bar-orb--top {
   top: 10px;
   left: 10px;
   transform: scale(0.5);
 }
-.bar-orb--bottom {
-  left: 108px;
-  bottom: 284px;
-  transform: scale(0.5);
-}
 .viewer[data-orb-top='shown'] .bar-orb--top,
-.viewer[data-orb-top='open'] .bar-orb--top,
-.viewer[data-orb-bottom='shown'] .bar-orb--bottom,
-.viewer[data-orb-bottom='open'] .bar-orb--bottom {
+.viewer[data-orb-top='open'] .bar-orb--top {
   opacity: 1;
   pointer-events: auto;
   visibility: visible;
@@ -70,19 +53,9 @@
 .viewer[data-orb-top='shown'] .bar-orb--top {
   transform: scale(1);
 }
-.viewer[data-orb-bottom='shown'] .bar-orb--bottom {
-  transform: scale(1);
-}
 /* Summoned: the orb steps aside, clear of its bar, ringed as a handle. */
 .viewer[data-orb-top='open'] .bar-orb--top {
   transform: translateY(54px) scale(1);
-  border-color: var(--accent);
-  box-shadow:
-    var(--shadow),
-    0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
-}
-.viewer[data-orb-bottom='open'] .bar-orb--bottom {
-  transform: scale(1);
   border-color: var(--accent);
   box-shadow:
     var(--shadow),
@@ -95,11 +68,5 @@
   }
   .viewer[data-orb-top='open'] .bar-orb--top {
     transform: translateY(48px) scale(1);
-  }
-  /* Landscape phones: the input toggle re-anchors above the smaller
-     direction pad, in step with the edge keys. */
-  .bar-orb--bottom {
-    left: 96px;
-    bottom: 190px;
   }
 }

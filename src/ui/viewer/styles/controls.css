@@ -58,7 +58,6 @@
 }
 .btn:focus-visible,
 .ibtn:focus-visible,
-.key:focus-visible,
 .tab:focus-visible {
   outline: none;
   box-shadow: var(--focus);

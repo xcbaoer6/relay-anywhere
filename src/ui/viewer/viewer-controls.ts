@@ -1,4 +1,3 @@
-import { HID_KEYS } from '../../core/protocol/hid-keys.js';
 import type { HostTransport, SessionRef } from '../../ports/host-transport.js';
 import type { KeyPreferences } from '../../ports/key-preferences.js';
 import { all, find } from '../shared/dom.js';
@@ -9,7 +8,6 @@ export class ViewerControls {
   private clipboardRevision = 0;
   private busy = false;
   private holding = false;
-  private readonly stickyButtons: HTMLButtonElement[];
 
   constructor(
     private readonly root: HTMLElement,
@@ -17,13 +15,10 @@ export class ViewerControls {
     private readonly host: HostTransport,
     private readonly input: ViewerInputController,
     private readonly keys: KeyPreferences,
-    private readonly focusStage: () => void,
   ) {
-    this.stickyButtons = all(root, '[data-mod]');
     this.input.setCmdAsCtrl(this.keys.readCmdAsCtrl());
     this.bind();
     this.trackKeyboardInset();
-    this.refreshStickyKeys();
   }
 
   /** Keep the bottom-anchored panels glued above the software
@@ -71,17 +66,6 @@ export class ViewerControls {
     if (this.panel?.id === 'clipPanel') this.clipboardFeedback('远程剪贴板有更新。');
   }
 
-  /** Re-render the mobile bar's sticky keys from core state. */
-  refreshStickyKeys(): void {
-    for (const button of this.stickyButtons) {
-      const code = HID_KEYS[button.dataset.mod!]!;
-      const state = this.input.stickyState(code);
-      button.setAttribute('aria-pressed', String(state !== 'off'));
-      if (state === 'locked') button.dataset.locked = 'true';
-      else delete button.dataset.locked;
-    }
-  }
-
   clearSensitiveState(): void {
     this.clipboardRevision += 1;
     this.busy = false;
@@ -89,28 +73,11 @@ export class ViewerControls {
     for (const node of all<HTMLTextAreaElement>(this.root, 'textarea')) node.value = '';
     this.clipboardFeedback('');
     this.clipboardFeedback('', true);
-    this.refreshStickyKeys();
   }
 
   private bind(): void {
-    for (const key of all<HTMLButtonElement>(this.root, '[data-key]')) {
-      key.addEventListener('click', () => {
-        const codes = key.dataset.key!.split(' ').map((code) => HID_KEYS[code]!);
-        this.input.chord(codes);
-        this.focusStage();
-      });
-    }
-    for (const button of this.stickyButtons) {
-      button.addEventListener('click', () => {
-        this.input.toggleSticky(HID_KEYS[button.dataset.mod!]!);
-        this.focusStage();
-      });
-    }
     find(this.root, '[data-open-clip]').addEventListener('click', () =>
       this.openPanel('#clipPanel'),
-    );
-    find(this.root, '[data-open-text]').addEventListener('click', () =>
-      this.openPanel('#textPanel'),
     );
     for (const button of all(this.root, '[data-close-panels]')) {
       button.addEventListener('click', () => this.closePanels());

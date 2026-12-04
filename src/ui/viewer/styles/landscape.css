@@ -14,59 +14,6 @@
   .banner {
     top: 54px;
   }
-  /* Same middle-segment rule as portrait: bounded left/right so the
-     segment can never slide under the thumb clusters, however the
-     bar is centred by its content instead of the old 50% anchor. */
-  .control-bar--mobile {
-    display: flex;
-    left: 24%;
-    right: 29%;
-    transform: none;
-    justify-content: center;
-    bottom: calc(6px + var(--kb-inset, 0px));
-    padding: 4px;
-    gap: 3px;
-  }
-  .control-bar--mobile.is-orb {
-    opacity: 0;
-    transform: translateY(10px) scale(0.97);
-    pointer-events: none;
-  }
-  .control-bar__row {
-    display: flex;
-    gap: 3px;
-    align-items: center;
-  }
-  .control-bar--mobile .key {
-    height: 30px;
-    min-width: 32px;
-    padding: 0 9px;
-  }
-  .control-bar--mobile .key--text {
-    background: var(--accent);
-    color: var(--accent-fg);
-  }
-  .control-bar--mobile .lbl {
-    display: none;
-  }
-  .mtab {
-    display: flex;
-    flex: none;
-    padding: 2px;
-  }
-  .mtab .tab {
-    flex: none;
-    width: 34px;
-    height: 26px;
-    padding: 0;
-  }
-  .keyset[hidden] {
-    display: none;
-  }
-  .keyset {
-    display: flex;
-    gap: 3px;
-  }
   .clipboard-panel {
     top: 52px;
     max-height: calc(100% - 60px);

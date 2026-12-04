@@ -1,5 +1,5 @@
 // Composition root of the viewer: this file only wires components
-// together (session, stage, controls, pads, mascot) and translates
+// together (session, stage, controls, key layer, mascot) and translates
 // between their public callbacks. It exceeds 300 lines because every
 // viewer component's wiring lives here by design — splitting it would
 // scatter the composition across files without isolating any logic,
@@ -16,16 +16,13 @@ import type { ThemePreference } from '../../ports/theme-preference.js';
 import { all, bindPopovers, bindTabs, define, find } from '../shared/dom.js';
 import symbols from '../shared/symbols.html?raw';
 import { bindTheme } from '../shared/theme.js';
-import { chordById } from '../../core/input/key-chords.js';
 import { STICKY_MODIFIERS } from '../../core/input/sticky-modifiers.js';
 import { HID_KEYS } from '../../core/protocol/hid-keys.js';
 import { ViewerControls } from './viewer-controls.js';
-import { ViewerDpad } from './viewer-dpad.js';
 import { ViewerEnhance } from './viewer-enhance.js';
 import { ViewerInputController } from './viewer-input.js';
 import { ViewerKeyLayer } from './key-layer.js';
 import { ViewerMascot } from './viewer-mascot.js';
-import { ViewerSkills } from './viewer-skills.js';
 import { ViewerStage } from './viewer-stage.js';
 import shell from './viewer.html?raw';
 import inputControls from './input-controls.html?raw';
@@ -60,25 +57,19 @@ export class ViewerApp extends HTMLElement {
   private controls!: ViewerControls;
   private keyLayer!: ViewerKeyLayer;
   private stage!: ViewerStage;
-  private dpad!: ViewerDpad;
-  private skills!: ViewerSkills;
   private mascot: ViewerMascot | null = null;
   /** Corner-avatar recall: pins the mascot to the middle until the next
-   * real operation (stage gesture, pad press, takeover). */
+   * real operation (stage gesture, key-layer press, takeover). */
   private mascotPinned = false;
   private frame = 'connecting';
   private prevFrame = '';
-  /** Collapsible bars: each bar is either shown or tucked into its
-   * floating orb. The top bar starts shown; the input segment starts
-   * tucked — its keyboard toggle on the left edge is all that shows
-   * until tapped (owner's layout). The idle clock tucks both; an orb
-   * tap summons its bar back as an overlay (marked in barSummoned)
-   * until the idle clock, another orb tap, an Escape, or a tap on the
-   * stage puts it away again. */
+  /** The top bar is either shown or tucked into its floating orb. It
+   * starts shown; the idle clock tucks it; an orb tap summons it back
+   * as an overlay (topSummoned) until the idle clock, another orb tap,
+   * an Escape, or a tap on the stage puts it away again. */
   private topbar!: HTMLElement;
-  private controlBar!: HTMLElement;
-  private readonly barCollapsed = { top: false, bottom: true };
-  private readonly barSummoned = new Set<'top' | 'bottom'>();
+  private topCollapsed = false;
+  private topSummoned = false;
   /** Shared pointer position: stage gestures and the touch pads both write
    * here (core state); the stage overlay renders it from here. */
   private pointer = new PointerPosition();
@@ -105,9 +96,7 @@ export class ViewerApp extends HTMLElement {
       isHolding: () => this.session?.snapshot.status === 'controlling',
       getStream: () => this.session?.stream ?? null,
     });
-    this.controls = new ViewerControls(this, deps.session, deps.host, this.input, deps.keys, () =>
-      this.stage.focusStage(),
-    );
+    this.controls = new ViewerControls(this, deps.session, deps.host, this.input, deps.keys);
     this.controls.update(false);
     this.stage.onGesture = (gesture) => {
       this.mascotPinned = false;
@@ -118,46 +107,11 @@ export class ViewerApp extends HTMLElement {
       this.input.gesture(gesture);
     };
     this.stage.onCancel = () => this.releaseInput();
-    const dpad = find(this, 'ra-viewer-dpad');
-    if (!(dpad instanceof ViewerDpad)) throw new Error('Viewer direction pad is unavailable');
-    this.dpad = dpad;
-    this.dpad.onMove = (dx, dy) => {
-      this.mascotPinned = false;
-      this.syncMascot();
-      if (this.pointer.translate(dx, dy, 'virtual')) this.syncCursor();
-      this.input.gesture({ kind: 'move', ...this.pointer.position, origin: 'virtual', discrete: false });
-    };
     const pressButton = (button: 1 | 2 | 3, phase: 'down' | 'up') => {
       this.mascotPinned = false;
       this.syncMascot();
       const { x, y } = this.pointer.position;
       this.input.gesture({ kind: phase, button, x, y, origin: 'virtual', discrete: true });
-    };
-    this.dpad.onButton = pressButton;
-    const skills = find(this, 'ra-viewer-skills');
-    if (!(skills instanceof ViewerSkills)) throw new Error('Viewer skill cluster is unavailable');
-    this.skills = skills;
-    this.skills.onButton = pressButton;
-    this.skills.onAction = (action) => {
-      this.mascotPinned = false;
-      this.syncMascot();
-      if (action === 'right-click') {
-        pressButton(3, 'down');
-        pressButton(3, 'up');
-        return;
-      }
-      // Double click: two real down/up pairs at the same spot, so the
-      // remote OS synthesizes the double click itself.
-      pressButton(1, 'down');
-      pressButton(1, 'up');
-      pressButton(1, 'down');
-      pressButton(1, 'up');
-    };
-    this.skills.onKey = (chordId) => {
-      this.mascotPinned = false;
-      this.syncMascot();
-      const chord = chordById(chordId);
-      if (chord) this.input.chord(chord.codes);
     };
     const keyLayer = find(this, 'ra-key-layer');
     if (!(keyLayer instanceof ViewerKeyLayer)) throw new Error('Viewer key layer is unavailable');
@@ -197,19 +151,10 @@ export class ViewerApp extends HTMLElement {
         })),
       openKeyboard: () => this.controls.openTextPanel(),
     };
-    // One sticky-change fan-out: the mobile bar and the key layer both
-    // render the same core sticky state.
+    // Sticky changes render in exactly one place: the key layer.
     this.input.onStickyChange = () => {
-      this.controls.refreshStickyKeys();
       this.keyLayer.refreshModifiers();
     };
-    for (const button of all<HTMLButtonElement>(this, '[data-edge-key]')) {
-      button.addEventListener('click', () => {
-        const chord = chordById(button.dataset.edgeKey!);
-        if (chord) this.input.chord(chord.codes);
-        this.stage.focusStage();
-      });
-    }
     const mascot = find(this, 'ra-viewer-mascot');
     if (!(mascot instanceof ViewerMascot)) throw new Error('Viewer mascot is unavailable');
     this.mascot = mascot;
@@ -222,11 +167,8 @@ export class ViewerApp extends HTMLElement {
       find(this, '.rotate-hint').classList.add('is-dismissed');
     });
     this.topbar = find(this, '.viewer-topbar');
-    this.controlBar = find(this, '.control-bar');
     for (const orb of all<HTMLButtonElement>(this, '[data-orb]')) {
-      orb.addEventListener('click', () =>
-        this.toggleOrb(orb.dataset.orb as 'top' | 'bottom'),
-      );
+      orb.addEventListener('click', () => this.toggleOrb());
     }
     this.applyBars();
     this.bind();
@@ -240,7 +182,6 @@ export class ViewerApp extends HTMLElement {
       releaseInput: () => this.releaseInput(),
       resetInput: () => {
         this.input.reset();
-        this.controls.refreshStickyKeys();
       },
       cursor: (cursor) => {
         if (cursor) this.stage.setCursor(cursor);
@@ -348,12 +289,12 @@ export class ViewerApp extends HTMLElement {
       this.addEventListener(event, this.unpinMascot, { passive: true });
     }
     for (const popover of all(this, '[popover]')) popover.addEventListener('toggle', this.wake);
-    // A stage tap while a bar is summoned puts the bar away instead of
+    // A stage tap while the bar is summoned puts the bar away instead of
     // reaching the remote: capture-phase, so the stage never sees it.
     this.addEventListener(
       'pointerdown',
       (event) => {
-        if (!this.barSummoned.size) return;
+        if (!this.topSummoned) return;
         if (this.stage.contains(event.target as Node)) {
           this.collapseSummoned();
           event.stopPropagation();
@@ -365,7 +306,7 @@ export class ViewerApp extends HTMLElement {
     this.addEventListener(
       'keydown',
       (event) => {
-        if (event.key === 'Escape' && this.barSummoned.size) {
+        if (event.key === 'Escape' && this.topSummoned) {
           this.collapseSummoned();
           event.stopPropagation();
         }
@@ -435,49 +376,43 @@ export class ViewerApp extends HTMLElement {
   };
 
   private applyBars(): void {
-    const apply = (which: 'top' | 'bottom', bar: HTMLElement) => {
-      bar.classList.toggle('is-orb', this.barCollapsed[which]);
-      this.viewer.dataset[which === 'top' ? 'orbTop' : 'orbBottom'] = this.barCollapsed[which]
-        ? 'shown'
-        : this.barSummoned.has(which)
-          ? 'open'
-          : 'hidden';
-    };
-    apply('top', this.topbar);
-    apply('bottom', this.controlBar);
+    this.topbar.classList.toggle('is-orb', this.topCollapsed);
+    this.viewer.dataset.orbTop = this.topCollapsed
+      ? 'shown'
+      : this.topSummoned
+        ? 'open'
+        : 'hidden';
   }
 
-  private toggleOrb(which: 'top' | 'bottom'): void {
-    if (this.barCollapsed[which]) {
-      this.barCollapsed[which] = false;
-      this.barSummoned.add(which);
-    } else if (this.barSummoned.has(which)) {
-      this.barSummoned.delete(which);
-      this.barCollapsed[which] = true;
+  private toggleOrb(): void {
+    if (this.topCollapsed) {
+      this.topCollapsed = false;
+      this.topSummoned = true;
+    } else if (this.topSummoned) {
+      this.topSummoned = false;
+      this.topCollapsed = true;
     } else return;
     this.applyBars();
     this.wake();
   }
 
   private collapseSummoned(): void {
-    for (const which of this.barSummoned) this.barCollapsed[which] = true;
-    this.barSummoned.clear();
+    if (!this.topSummoned) return;
+    this.topSummoned = false;
+    this.topCollapsed = true;
     this.applyBars();
   }
 
   private collapseAllBars(): void {
-    this.barCollapsed.top = true;
-    this.barCollapsed.bottom = true;
-    this.barSummoned.clear();
+    this.topCollapsed = true;
+    this.topSummoned = false;
     this.applyBars();
   }
 
-  /** The initial bar state: top bar shown, the input segment tucked
-   * behind its left-edge keyboard toggle. */
+  /** The initial bar state: top bar shown. */
   private resetBars(): void {
-    this.barCollapsed.top = false;
-    this.barCollapsed.bottom = true;
-    this.barSummoned.clear();
+    this.topCollapsed = false;
+    this.topSummoned = false;
     this.applyBars();
   }
 
@@ -520,7 +455,6 @@ export class ViewerApp extends HTMLElement {
 
   private releaseInput(): void {
     this.input?.releaseAll();
-    this.controls?.refreshStickyKeys();
   }
 
   private renderState(state: MachineState): void {
@@ -545,8 +479,6 @@ export class ViewerApp extends HTMLElement {
     )
       this.resetBars();
     this.prevFrame = frame;
-    this.dpad.enabled = state.status === 'controlling';
-    this.skills.enabled = state.status === 'controlling';
     this.stage.canvas.tabIndex = this.stage.canInput ? 0 : -1;
     this.controls.update(this.stage.canInput);
     if (frame === 'ended' || frame === 'closed' || frame === 'failed') {

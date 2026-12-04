@@ -593,10 +593,6 @@ export class ViewerStage extends HTMLElement {
     });
   }
 
-  focusStage(): void {
-    this.canvas.focus();
-  }
-
   /** Draw the shared pointer position as an on-screen cursor overlay. */
   renderPointer(x: number, y: number, origin: PointerOrigin): void {
     this.cursor.render(x, y, origin);
