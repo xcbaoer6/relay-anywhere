@@ -194,6 +194,13 @@ export class ViewerApp extends HTMLElement {
       },
       clipboard: () => this.controls.clipboardChanged(),
     });
+    // Learn the host platform once from the engine's own report so the
+    // shortcut card sends (and labels) that platform's combos. probe()
+    // resolves with reachable:false when the engine cannot be asked;
+    // the key layer then keeps its Ctrl-based fallback.
+    void deps.host.probe(deps.session).then((probe) => {
+      if (probe.platform) this.keyLayer.setPlatform(probe.platform);
+    });
     this.session.dispatch({ type: 'connect' });
     const enhancer = deps.createEnhancer();
     if (enhancer) {

@@ -5,7 +5,8 @@
 // through the host callbacks the app injects — this component knows
 // nothing about transports, and the cards know nothing about sending.
 import { HID_KEYS } from '../../core/protocol/hid-keys.js';
-import { chordById } from '../../core/input/key-chords.js';
+import { chordById, shortcutChord, type ShortcutAction } from '../../core/input/key-chords.js';
+import type { HostPlatform } from '../../ports/host-transport.js';
 import {
   DirectionPad,
   PAD_TAP_STEP,
@@ -15,7 +16,7 @@ import {
 import { GlideEngine } from '../../core/input/glide-engine.js';
 import type { StickyState } from '../../core/input/sticky-modifiers.js';
 import { define } from '../shared/dom.js';
-import { CARD_SPECS, type KeyCategory } from './key-card-specs.js';
+import { CARD_SPECS, shortcutCardSpec, type KeyCategory } from './key-card-specs.js';
 import { ViewerKeyCard } from './key-card.js';
 import { ViewerKeyDock } from './key-dock.js';
 import { ViewerHeldBar } from './modifier-held-bar.js';
@@ -59,20 +60,20 @@ const NAV_ACTIONS: Record<string, string> = {
   'key-space': 'Space',
 };
 
-const SHORTCUT_ACTIONS: Record<string, string> = {
-  'sc-copy': 'ctrl-c',
-  'sc-paste': 'ctrl-v',
-  'sc-cut': 'ctrl-x',
-  'sc-undo': 'ctrl-z',
-  'sc-redo': 'ctrl-y',
-  'sc-select-all': 'ctrl-a',
-  'sc-find': 'ctrl-f',
-  'sc-save': 'ctrl-s',
-  'sc-switch': 'alt-tab',
-  'sc-desktop': 'super-d',
-  'sc-task': 'ctrl-shift-esc',
-  'sc-lock': 'super-l',
-  'sc-term-copy': 'ctrl-shift-c',
+const SHORTCUT_ACTIONS: Record<string, ShortcutAction> = {
+  'sc-copy': 'copy',
+  'sc-paste': 'paste',
+  'sc-cut': 'cut',
+  'sc-undo': 'undo',
+  'sc-redo': 'redo',
+  'sc-select-all': 'select-all',
+  'sc-find': 'find',
+  'sc-save': 'save',
+  'sc-switch': 'switch-window',
+  'sc-desktop': 'show-desktop',
+  'sc-task': 'task-manager',
+  'sc-lock': 'lock-screen',
+  'sc-term-copy': 'terminal-copy',
 };
 
 const MOUSE_BUTTONS: Record<string, 1 | 2 | 3> = {
@@ -96,6 +97,10 @@ export class ViewerKeyLayer extends HTMLElement {
   private heldBar!: ViewerHeldBar;
   private openCategory: CardCategory | null = null;
   private pinned = false;
+  /** The controlled host's platform; shortcut chords and tips resolve
+   * against it. Starts 'unknown' (Ctrl-based fallback) until the app
+   * reports what the engine said. */
+  private platform: HostPlatform = 'unknown';
   private pad = new DirectionPad();
   private glide = new GlideEngine();
   private glideFrame = 0;
@@ -141,6 +146,17 @@ export class ViewerKeyLayer extends HTMLElement {
   disconnectedCallback(): void {
     this.stopGlide();
     this.parentElement?.removeEventListener('pointerdown', this.onStageTap, { capture: true });
+  }
+
+  /** Set the controlled host's platform. An open shortcut card is
+   * re-rendered so its tips and disabled keys match the new platform. */
+  setPlatform(platform: HostPlatform): void {
+    if (platform === this.platform) return;
+    this.platform = platform;
+    if (this.openCategory === 'shortcut') {
+      this.card.show(shortcutCardSpec(this.platform), this.pinned);
+      requestAnimationFrame(() => this.positionCard());
+    }
   }
 
   /** Close any open card (session teardown, orientation flip). */
@@ -227,7 +243,10 @@ export class ViewerKeyLayer extends HTMLElement {
       return;
     }
     this.openCategory = category;
-    this.card.show(CARD_SPECS[category], this.pinned);
+    this.card.show(
+      category === 'shortcut' ? shortcutCardSpec(this.platform) : CARD_SPECS[category],
+      this.pinned,
+    );
     this.dock.setActive(category);
     this.refreshModifiers();
     requestAnimationFrame(() => this.positionCard());
@@ -283,7 +302,7 @@ export class ViewerKeyLayer extends HTMLElement {
     }
     const shortcut = SHORTCUT_ACTIONS[action];
     if (shortcut) {
-      const chord = chordById(shortcut);
+      const chord = shortcutChord(shortcut, this.platform);
       if (chord) host.chord(chord.codes);
     }
   }

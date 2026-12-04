@@ -82,7 +82,7 @@ export class ViewerKeyCard extends HTMLElement {
     if (key.spacer) return '<span class="kd-key kd-key--spacer" aria-hidden="true"></span>';
     return `
       <button type="button" class="kd-key${key.wide ? ' kd-key--wide' : ''}" data-action="${key.action}"
-        aria-label="${key.label}">
+        aria-label="${key.label}"${key.disabled ? ' disabled aria-disabled="true"' : ''}>
         ${keyIcon(key.icon, 'kd-icon--key')}<small>${key.label}</small>
         <span class="kd-keylock">${keyIcon('lock')}</span>
       </button>`;
@@ -95,6 +95,7 @@ export class ViewerKeyCard extends HTMLElement {
     });
     for (const button of this.querySelectorAll<HTMLButtonElement>('[data-action]')) {
       const key = this.spec!.keys.find((k) => k.action === button.dataset.action)!;
+      if (key.disabled) continue;
       if (key.pressPhase) this.bindPressPhase(button, key);
       else if (key.tip) this.bindTipKey(button, key);
       else {

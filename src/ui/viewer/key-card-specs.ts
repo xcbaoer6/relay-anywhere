@@ -11,6 +11,16 @@
 //   only send on a second tap while armed.
 // - wide keys span the whole grid row (a deliberate full-width footer
 //   key, so an odd key count never leaves a ragged last row).
+// - disabled keys stay in the grid (layout never jumps) but cannot be
+//   pressed and show no tip: an action with no counterpart on the
+//   host's platform is disabled there, never substituted.
+// Shortcut keys carry a semantic `chord` instead of a literal tip:
+// shortcutCardSpec() resolves the chord for the host platform, fills
+// the tip with the combo that will actually be sent, and disables the
+// key when the action has no chord on that platform.
+import { shortcutChord, type ShortcutAction } from '../../core/input/key-chords.js';
+import type { HostPlatform } from '../../ports/host-transport.js';
+
 export type KeyCategory = 'mouse' | 'nav' | 'mod' | 'shortcut' | 'keyboard';
 
 export interface KeySpec {
@@ -18,10 +28,12 @@ export interface KeySpec {
   icon: string;
   label: string;
   tip?: string;
+  chord?: ShortcutAction;
   confirm?: boolean;
   pressPhase?: boolean;
   wide?: boolean;
   spacer?: boolean;
+  disabled?: boolean;
 }
 
 /** Empty grid cell (see the spacer note above); never dispatched. */
@@ -87,19 +99,36 @@ export const CARD_SPECS: Record<CardSpec['category'], CardSpec> = {
     title: '快捷',
     columns: 4,
     keys: [
-      { action: 'sc-copy', icon: 'copy', label: '复制', tip: 'Ctrl+C' },
-      { action: 'sc-paste', icon: 'paste', label: '粘贴', tip: 'Ctrl+V' },
-      { action: 'sc-cut', icon: 'cut', label: '剪切', tip: 'Ctrl+X' },
-      { action: 'sc-undo', icon: 'undo', label: '撤销', tip: 'Ctrl+Z' },
-      { action: 'sc-redo', icon: 'redo', label: '重做', tip: 'Ctrl+Y' },
-      { action: 'sc-select-all', icon: 'select-all', label: '全选', tip: 'Ctrl+A' },
-      { action: 'sc-find', icon: 'find', label: '查找', tip: 'Ctrl+F' },
-      { action: 'sc-save', icon: 'save', label: '保存', tip: 'Ctrl+S' },
-      { action: 'sc-switch', icon: 'switch', label: '切窗口', tip: 'Alt+Tab' },
-      { action: 'sc-desktop', icon: 'desktop', label: '回桌面', tip: 'Super+D' },
-      { action: 'sc-task', icon: 'task', label: '任务管理', tip: 'Ctrl+Shift+Esc', confirm: true },
-      { action: 'sc-lock', icon: 'pin', label: '锁屏', tip: 'Super+L', confirm: true },
-      { action: 'sc-term-copy', icon: 'term-copy', label: '终端复制', tip: 'Ctrl+Shift+C', wide: true },
+      { action: 'sc-copy', icon: 'copy', label: '复制', chord: 'copy' },
+      { action: 'sc-paste', icon: 'paste', label: '粘贴', chord: 'paste' },
+      { action: 'sc-cut', icon: 'cut', label: '剪切', chord: 'cut' },
+      { action: 'sc-undo', icon: 'undo', label: '撤销', chord: 'undo' },
+      { action: 'sc-redo', icon: 'redo', label: '重做', chord: 'redo' },
+      { action: 'sc-select-all', icon: 'select-all', label: '全选', chord: 'select-all' },
+      { action: 'sc-find', icon: 'find', label: '查找', chord: 'find' },
+      { action: 'sc-save', icon: 'save', label: '保存', chord: 'save' },
+      { action: 'sc-switch', icon: 'switch', label: '切窗口', chord: 'switch-window' },
+      { action: 'sc-desktop', icon: 'desktop', label: '回桌面', chord: 'show-desktop' },
+      { action: 'sc-task', icon: 'task', label: '任务管理', chord: 'task-manager', confirm: true },
+      { action: 'sc-lock', icon: 'pin', label: '锁屏', chord: 'lock-screen', confirm: true },
+      { action: 'sc-term-copy', icon: 'term-copy', label: '终端复制', chord: 'terminal-copy', wide: true },
     ],
   },
 };
+
+/** The shortcut card as shown for one host platform: tips resolved to
+ * the combo that platform will actually send, and keys whose action
+ * has no chord on the platform marked disabled (tip dropped, so a
+ * long press reveals nothing rather than a combo that is not sent). */
+export function shortcutCardSpec(platform: HostPlatform): CardSpec {
+  const base = CARD_SPECS.shortcut;
+  return {
+    ...base,
+    keys: base.keys.map((key) => {
+      if (!key.chord) return key;
+      const resolved = shortcutChord(key.chord, platform);
+      if (!resolved) return { ...key, tip: undefined, disabled: true };
+      return { ...key, tip: resolved.label };
+    }),
+  };
+}

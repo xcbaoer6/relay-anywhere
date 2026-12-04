@@ -243,8 +243,17 @@ ra-key-layer > * {
   visibility: hidden;
   pointer-events: none;
 }
+/* Disabled key: the action has no counterpart on this host's platform.
+   It stays in place (the grid never jumps) but is greyed and inert. */
+.kd-key:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
 .kd-key:active {
   transform: scale(0.96);
+}
+.kd-key:disabled:active {
+  transform: none;
 }
 .kd-key.is-held {
   border-color: var(--accent);
