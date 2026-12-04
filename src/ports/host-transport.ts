@@ -13,11 +13,17 @@ export interface SessionRef {
   scope: 'full' | 'watch' | 'control';
 }
 
+/** The controlled host's operating system family, as reported by the
+ * host itself. 'unknown' when the host does not say (or cannot be
+ * asked); consumers fall back to the default behaviour for it. */
+export type HostPlatform = 'linux' | 'windows' | 'macos' | 'unknown';
+
 export interface SessionProbe {
   reachable: boolean;
   latencyMs?: number;
   width?: number;
   height?: number;
+  platform?: HostPlatform;
   /** Structured reason when unreachable (TransportErrorKind). */
   reason?: string;
 }

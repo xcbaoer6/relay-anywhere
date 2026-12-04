@@ -1,5 +1,6 @@
 import { TransportError } from '../../ports/errors.js';
 import type { GrantScope } from '../../ports/grant-service.js';
+import type { HostPlatform } from '../../ports/host-transport.js';
 import { isSessionToken } from '../browser/shared-session.js';
 
 export async function responseObject(response: Response): Promise<Record<string, unknown>> {
@@ -19,14 +20,26 @@ function positiveInteger(value: unknown, max: number): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= max;
 }
 
+// The engine names its capture backend after the host OS family
+// ("x11" / "wayland" on Linux, "windows", "macos" — screen-relay
+// engine, /capabilities response). Anything unrecognised stays
+// 'unknown' so consumers keep their fallback behaviour.
+function hostPlatform(backend: unknown, wayland: unknown): HostPlatform {
+  if (backend === 'macos') return 'macos';
+  if (backend === 'windows') return 'windows';
+  if (backend === 'x11' || backend === 'wayland' || wayland === true) return 'linux';
+  return 'unknown';
+}
+
 export async function readCapabilities(
   response: Response,
-): Promise<{ width: number; height: number }> {
-  const { width, height } = await responseObject(response);
+): Promise<{ width: number; height: number; platform: HostPlatform }> {
+  const body = await responseObject(response);
+  const { width, height } = body;
   if (!positiveInteger(width, 65535) || !positiveInteger(height, 65535)) {
     throw new TransportError('protocol', 'The engine did not return valid desktop dimensions');
   }
-  return { width, height };
+  return { width, height, platform: hostPlatform(body.backend, body.wayland) };
 }
 
 export function isGrantId(id: unknown): id is string {

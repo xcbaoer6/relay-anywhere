@@ -40,11 +40,11 @@ export class ScreenRelayHost implements HostTransport, GrantService {
     try {
       const token = await this.fullToken(session);
       const response = await engineFetch(session.engineUrl, '/capabilities', token, {}, 5000);
-      const dimensions = await readCapabilities(response);
+      const capabilities = await readCapabilities(response);
       return {
         reachable: true,
         latencyMs: Math.round(performance.now() - started),
-        ...dimensions,
+        ...capabilities,
       };
     } catch (error) {
       return {
