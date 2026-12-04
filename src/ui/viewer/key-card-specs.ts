@@ -17,6 +17,9 @@
 // - glyph keys carry their face as text instead of an icon plus a
 //   caption (the modifier card's letter pad).
 // A card may add a pad: a denser second key area under the main grid.
+// The mouse card instead adds a touchpad: a full-width glass plate
+// under its grid (one finger glides the pointer, two fingers scroll,
+// taps click — see core/input/touchpad.ts).
 // The modifier card's pad is the A-Z letter pad — hold a modifier with
 // the sticky keys above it, tap a letter, and the combo fires in
 // place instead of sending the user off to the system keyboard.
@@ -59,6 +62,8 @@ export interface CardSpec {
   columns: number;
   keys: readonly KeySpec[];
   pad?: CardPad;
+  /** Render the touch plate under the grid (mouse card only). */
+  touchpad?: boolean;
 }
 
 // The modifier card's letter pad, QWERTY rows generated from the row
@@ -96,8 +101,8 @@ export const CARD_SPECS: Record<CardSpec['category'], CardSpec> = {
       { action: 'glide-left', icon: 'left', label: '左', pressPhase: true },
       { action: 'glide-down', icon: 'down', label: '下', pressPhase: true },
       { action: 'glide-right', icon: 'right', label: '右', pressPhase: true },
-      { action: 'mouse-click', icon: 'mouse-click', label: '单击', wide: true },
     ],
+    touchpad: true,
   },
   nav: {
     category: 'nav',

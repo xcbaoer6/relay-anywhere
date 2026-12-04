@@ -117,6 +117,10 @@ export class ViewerApp extends HTMLElement {
         pressButton(1, 'down');
         pressButton(1, 'up');
       },
+      rightClick: () => {
+        pressButton(3, 'down');
+        pressButton(3, 'up');
+      },
       pointerGlide: (dx, dy) => {
         this.mascotPinned = false;
         this.syncMascot();
@@ -129,12 +133,12 @@ export class ViewerApp extends HTMLElement {
         pressButton(1, 'down');
         pressButton(1, 'up');
       },
-      wheel: (steps) => {
+      wheel: (axis, steps) => {
         this.mascotPinned = false;
         this.syncMascot();
         this.input.gesture({
           kind: 'wheel',
-          axis: 'vertical',
+          axis,
           deltaSteps: steps,
           ...this.pointer.position,
           origin: 'virtual',

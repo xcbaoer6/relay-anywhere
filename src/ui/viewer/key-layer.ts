@@ -14,6 +14,12 @@ import {
   type PadDirection,
 } from '../../core/input/direction-pad.js';
 import { GlideEngine } from '../../core/input/glide-engine.js';
+import { ScrollAccumulator } from '../../core/input/scroll-accumulator.js';
+import {
+  padGain,
+  PAD_SCROLL_PX_PER_STEP,
+  type TouchpadIntent,
+} from '../../core/input/touchpad.js';
 import type { StickyState } from '../../core/input/sticky-modifiers.js';
 import { define } from '../shared/dom.js';
 import { CARD_SPECS, shortcutCardSpec, type KeyCategory } from './key-card-specs.js';
@@ -31,9 +37,10 @@ export interface ModifierInfo {
 export interface KeyLayerHost {
   pointerButton(button: 1 | 2 | 3, phase: 'down' | 'up'): void;
   click(): void;
+  rightClick(): void;
   doubleClick(): void;
   pointerGlide(dx: number, dy: number): void;
-  wheel(steps: number): void;
+  wheel(axis: 'vertical' | 'horizontal', steps: number): void;
   chord(codes: readonly number[]): void;
   toggleModifier(code: number): void;
   releaseModifiers(): void;
@@ -116,12 +123,20 @@ export class ViewerKeyLayer extends HTMLElement {
   private pad = new DirectionPad();
   private glide = new GlideEngine();
   private glideFrame = 0;
+  private scrollTag: HTMLElement | null = null;
+  private scrollTagTimer = 0;
+  /** Touchpad scroll quantization: finger pixels accumulate here and
+   * a whole wheel step is sent the moment one completes, per axis. */
+  private padScrollV = new ScrollAccumulator(PAD_SCROLL_PX_PER_STEP);
+  private padScrollH = new ScrollAccumulator(PAD_SCROLL_PX_PER_STEP);
 
   connectedCallback(): void {
     this.innerHTML = `
       <ra-modifier-held-bar class="kd-held"></ra-modifier-held-bar>
+      <div class="kd-scroll-tag" data-scroll-tag hidden>正在滚动</div>
       <ra-key-dock class="kd-dock"></ra-key-dock>
       <ra-key-card class="kd-card" hidden></ra-key-card>`;
+    this.scrollTag = this.querySelector<HTMLElement>('[data-scroll-tag]');
     const dock = this.querySelector('ra-key-dock');
     if (!(dock instanceof ViewerKeyDock)) throw new Error('Key dock is unavailable');
     this.dock = dock;
@@ -148,6 +163,7 @@ export class ViewerKeyLayer extends HTMLElement {
     this.card.onPinToggle = (pinned) => {
       this.pinned = pinned;
     };
+    this.card.onPadIntent = (intent) => this.handlePadIntent(intent);
     this.heldBar.onReleaseAll = () => this.host?.releaseModifiers();
     // A tap on the stage outside the layer closes an unpinned card and
     // is consumed (same rule as the app's summoned bars): the tap that
@@ -174,9 +190,65 @@ export class ViewerKeyLayer extends HTMLElement {
   /** Close any open card (session teardown, orientation flip). */
   closeCard(): void {
     this.stopGlide();
+    this.hideScrollTag();
     this.openCategory = null;
     this.card.hide();
     this.dock.setActive(null);
+  }
+
+  /** Route one touchpad intent. Glide pixels become normalized
+   * pointer deltas through the pad's acceleration gain, scaled by
+   * the stage size; scroll pixels quantize into whole wheel steps
+   * (natural direction: the content follows the fingers). */
+  private handlePadIntent(intent: TouchpadIntent): void {
+    const host = this.host;
+    if (!host) return;
+    switch (intent.type) {
+      case 'glide': {
+        const box = this.getBoundingClientRect();
+        if (box.width === 0 || box.height === 0) return;
+        const gain = padGain(intent.speed);
+        host.pointerGlide((intent.dx * gain) / box.width, (intent.dy * gain) / box.height);
+        return;
+      }
+      case 'scroll': {
+        const vertical = this.padScrollV.add(intent.dy);
+        if (vertical !== 0) host.wheel('vertical', vertical);
+        const horizontal = this.padScrollH.add(intent.dx);
+        if (horizontal !== 0) host.wheel('horizontal', horizontal);
+        if (vertical !== 0 || horizontal !== 0) this.flashScrollTag();
+        return;
+      }
+      case 'tap':
+        host.click();
+        return;
+      case 'twoFingerTap':
+        host.rightClick();
+        return;
+      case 'dragStart':
+        host.pointerButton(1, 'down');
+        return;
+      case 'dragEnd':
+        host.pointerButton(1, 'up');
+        return;
+      case 'fingers':
+        return;
+    }
+  }
+
+  /** Show the "scrolling" capsule while pad scroll steps land; it
+   * fades shortly after the last one. The protocol carries no
+   * focused-window title, so the capsule stays generic. */
+  private flashScrollTag(): void {
+    if (!this.scrollTag) return;
+    this.scrollTag.hidden = false;
+    clearTimeout(this.scrollTagTimer);
+    this.scrollTagTimer = window.setTimeout(() => this.hideScrollTag(), 900);
+  }
+
+  private hideScrollTag(): void {
+    clearTimeout(this.scrollTagTimer);
+    if (this.scrollTag) this.scrollTag.hidden = true;
   }
 
   /** One glide key phase: a fresh press nudges one tap step, then the
@@ -286,10 +358,6 @@ export class ViewerKeyLayer extends HTMLElement {
   private dispatch(action: string): void {
     const host = this.host;
     if (!host) return;
-    if (action === 'mouse-click') {
-      host.click();
-      return;
-    }
     if (action === 'mouse-double') {
       host.doubleClick();
       return;
@@ -297,7 +365,7 @@ export class ViewerKeyLayer extends HTMLElement {
     if (action === 'wheel-up' || action === 'wheel-down') {
       // The input pipeline's wheel sign follows the stage: negative
       // steps scroll down, positive steps scroll up.
-      host.wheel(action === 'wheel-up' ? 1 : -1);
+      host.wheel('vertical', action === 'wheel-up' ? 1 : -1);
       return;
     }
     const mod = MOD_ACTIONS[action];

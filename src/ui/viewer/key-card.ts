@@ -8,6 +8,7 @@
 // fire on tap, mouse buttons report press/release phases (a hold is a
 // drag), shortcut keys reveal their combo on a 0.4 s hold instead of
 // firing, and confirm keys arm on the first tap and fire on the second.
+import { TouchpadMachine, type TouchpadIntent } from '../../core/input/touchpad.js';
 import { define } from '../shared/dom.js';
 import { keyIcon } from './key-dock-icons.js';
 import type { CardSpec, KeySpec } from './key-card-specs.js';
@@ -19,12 +20,19 @@ export class ViewerKeyCard extends HTMLElement {
   onAction: ((action: string) => void) | null = null;
   onPressPhase: ((action: string, phase: 'down' | 'up') => void) | null = null;
   onPinToggle: ((pinned: boolean) => void) | null = null;
+  /** Touchpad intents from the mouse card's plate (see touchpad.ts). */
+  onPadIntent: ((intent: TouchpadIntent) => void) | null = null;
 
   private spec: CardSpec | null = null;
   private pinned = false;
   private tipTimer = 0;
   private tipShownFor: string | null = null;
   private armed: { action: string; timer: number } | null = null;
+  private padMachine: TouchpadMachine | null = null;
+  private padFrame = 0;
+  private padFingers = new Map<number, { x: number; y: number }>();
+  private trailPoints: { x: number; y: number }[] = [];
+  private trailFadeTimer = 0;
 
   get openCategory(): CardSpec['category'] | null {
     return this.spec?.category ?? null;
@@ -35,6 +43,7 @@ export class ViewerKeyCard extends HTMLElement {
     this.pinned = pinned;
     this.clearTip();
     this.disarm();
+    this.resetPad();
     this.innerHTML = `
       <div class="kd-card__head">
         <b>${spec.title}</b>
@@ -57,6 +66,15 @@ export class ViewerKeyCard extends HTMLElement {
           )
           .join('')}
       </div>` : ''}
+      ${spec.touchpad ? `
+      <div class="kd-touchpad" data-touchpad>
+        <svg class="kd-touchpad__trail" aria-hidden="true" preserveAspectRatio="none">
+          <polyline data-trail points=""></polyline>
+          <circle data-dot="0" r="10" style="display:none"></circle>
+          <circle data-dot="1" r="10" style="display:none"></circle>
+        </svg>
+        <span class="kd-touchpad__hint" data-pad-hint>单指滑 移动指针 · 轻点 左键</span>
+      </div>` : ''}
       <span class="kd-tail" aria-hidden="true"></span>
       <span class="kd-tip" data-tip hidden></span>`;
     this.hidden = false;
@@ -67,6 +85,7 @@ export class ViewerKeyCard extends HTMLElement {
     this.spec = null;
     this.clearTip();
     this.disarm();
+    this.resetPad();
     this.hidden = true;
     this.innerHTML = '';
   }
@@ -111,6 +130,8 @@ export class ViewerKeyCard extends HTMLElement {
       this.setPinned(!this.pinned);
       this.onPinToggle?.(this.pinned);
     });
+    const pad = this.querySelector<HTMLElement>('[data-touchpad]');
+    if (pad) this.bindTouchpad(pad);
     for (const button of this.querySelectorAll<HTMLButtonElement>('[data-action]')) {
       const key = this.keyFor(button.dataset.action!)!;
       if (key.disabled) continue;
@@ -218,6 +239,120 @@ export class ViewerKeyCard extends HTMLElement {
     for (const button of this.querySelectorAll('.kd-key.is-armed')) {
       button.classList.remove('is-armed');
     }
+  }
+
+  /** Wire the touch plate: pointer samples go to the gesture machine
+   * in plate-local pixels; the machine's intents are forwarded to the
+   * key layer, and its per-frame drain runs on a rAF loop for exactly
+   * as long as a gesture (or its inertia) is alive. */
+  private bindTouchpad(pad: HTMLElement): void {
+    const machine = new TouchpadMachine();
+    this.padMachine = machine;
+    machine.onIntent = (intent) => {
+      if (intent.type === 'fingers') this.updatePadHint(intent.count);
+      this.onPadIntent?.(intent);
+    };
+    const local = (event: PointerEvent) => {
+      const box = pad.getBoundingClientRect();
+      return { x: event.clientX - box.left, y: event.clientY - box.top };
+    };
+    pad.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      pad.setPointerCapture(event.pointerId);
+      const point = local(event);
+      this.padFingers.set(event.pointerId, point);
+      if (this.padFingers.size === 1) {
+        clearTimeout(this.trailFadeTimer);
+        this.trailPoints = [point];
+      }
+      const svg = pad.querySelector('svg');
+      if (svg) {
+        const box = pad.getBoundingClientRect();
+        svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
+      }
+      machine.pointerDown(event.pointerId, point.x, point.y, performance.now());
+      this.drawPad();
+      this.runPadFrames();
+    });
+    pad.addEventListener('pointermove', (event) => {
+      if (!this.padFingers.has(event.pointerId)) return;
+      const point = local(event);
+      this.padFingers.set(event.pointerId, point);
+      if (this.padFingers.size === 1) this.pushTrail(point);
+      machine.pointerMove(event.pointerId, point.x, point.y, performance.now());
+      this.drawPad();
+    });
+    const release = (event: PointerEvent, cancelled: boolean) => {
+      if (!this.padFingers.has(event.pointerId)) return;
+      const point = local(event);
+      this.padFingers.delete(event.pointerId);
+      machine.pointerUp(event.pointerId, point.x, point.y, performance.now(), cancelled);
+      this.drawPad();
+      if (this.padFingers.size === 0) {
+        this.trailFadeTimer = window.setTimeout(() => {
+          this.trailPoints = [];
+          this.drawPad();
+        }, 550);
+      }
+    };
+    pad.addEventListener('pointerup', (event) => release(event, false));
+    pad.addEventListener('pointercancel', (event) => release(event, true));
+  }
+
+  private runPadFrames(): void {
+    if (this.padFrame) return;
+    const step = () => {
+      this.padFrame = 0;
+      this.padMachine?.frame(performance.now());
+      if (this.padMachine?.active) this.padFrame = requestAnimationFrame(step);
+    };
+    this.padFrame = requestAnimationFrame(step);
+  }
+
+  private resetPad(): void {
+    cancelAnimationFrame(this.padFrame);
+    this.padFrame = 0;
+    clearTimeout(this.trailFadeTimer);
+    this.padMachine?.reset();
+    this.padMachine = null;
+    this.padFingers.clear();
+    this.trailPoints = [];
+  }
+
+  private pushTrail(point: { x: number; y: number }): void {
+    const last = this.trailPoints[this.trailPoints.length - 1];
+    if (last && Math.hypot(point.x - last.x, point.y - last.y) < 3) return;
+    this.trailPoints.push(point);
+    if (this.trailPoints.length > 80) this.trailPoints.shift();
+  }
+
+  /** Redraw the plate's trail polyline and fingertip dots. */
+  private drawPad(): void {
+    const trail = this.querySelector<SVGPolylineElement>('[data-trail]');
+    if (trail) {
+      trail.setAttribute(
+        'points',
+        this.trailPoints.map((point) => `${point.x},${point.y}`).join(' '),
+      );
+    }
+    const fingers = [...this.padFingers.values()];
+    for (let i = 0; i < 2; i++) {
+      const dot = this.querySelector<SVGCircleElement>(`[data-dot="${i}"]`);
+      if (!dot) continue;
+      const finger = fingers[i];
+      dot.style.display = finger ? '' : 'none';
+      if (finger) {
+        dot.setAttribute('cx', String(finger.x));
+        dot.setAttribute('cy', String(finger.y));
+      }
+    }
+  }
+
+  private updatePadHint(count: number): void {
+    const hint = this.querySelector<HTMLElement>('[data-pad-hint]');
+    if (!hint) return;
+    hint.textContent =
+      count >= 2 ? '双指滑 滚动（上下左右）' : '单指滑 移动指针 · 轻点 左键';
   }
 }
 

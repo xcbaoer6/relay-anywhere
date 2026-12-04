@@ -228,6 +228,76 @@ ra-key-layer > * {
   font-weight: 700;
   line-height: 1;
 }
+/* Touchpad (mouse card): a full-width glass plate under the key grid.
+   The card itself turns to 62% glass when it carries the plate, and
+   the plate is nearly clear, so the desktop picture stays visible
+   under the fingers. The plate draws its own trail and fingertip
+   dots on an SVG overlay; the hint line at its foot names the
+   current gesture family. */
+.kd-card:has(.kd-touchpad) {
+  background: color-mix(in srgb, var(--surface) 62%, transparent);
+  backdrop-filter: blur(14px) saturate(1.3);
+}
+.kd-card:has(.kd-touchpad) .kd-tail {
+  background: color-mix(in srgb, var(--surface) 62%, transparent);
+}
+.kd-touchpad {
+  position: relative;
+  height: 150px;
+  margin-top: 8px;
+  border: 1px solid color-mix(in srgb, var(--border) 85%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface) 16%, transparent);
+  touch-action: none;
+  overflow: hidden;
+}
+.kd-touchpad__trail {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.kd-touchpad__trail polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 5 5;
+  opacity: 0.85;
+}
+.kd-touchpad__trail circle {
+  fill: color-mix(in srgb, var(--accent) 22%, transparent);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.kd-touchpad__hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 7px;
+  text-align: center;
+  font-size: 10.5px;
+  color: var(--text-2);
+  pointer-events: none;
+}
+/* "Scrolling" capsule, floated at the stage's top-left corner while
+   touchpad scroll steps are landing. */
+.kd-scroll-tag {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 32;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgb(20 20 28 / 0.82);
+  color: #fff;
+  font-size: 12px;
+  pointer-events: none;
+}
+.kd-scroll-tag[hidden] {
+  display: none;
+}
 .kd-tail {
   position: absolute;
   bottom: var(--kd-tail-bottom, 22px);
