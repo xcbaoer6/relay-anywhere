@@ -231,14 +231,20 @@
         <img class="bunny" src="mascot.webp" alt="" /><span class="banner__text">接管未成功，已回到观看</span>
       </div>
       <div class="rotate-hint" data-when="view control taken">
-        <span>把手机横过来更好用</span>
+        <span>竖屏更好用</span>
         <button type="button" data-dismiss-rotate aria-label="关闭提示">
           <svg class="i"><use href="#i-x" /></svg>
         </button>
       </div>
-      <ra-key-layer data-when="control"></ra-key-layer>
       <ra-viewer-mascot data-when="view control taken"></ra-viewer-mascot>
     </main>
+
+    <!-- ===== 操作区：分类坞与卡片住在这里。手机竖屏时它是画面下方
+      的独立区、横屏时是画面一侧的独立栏，与画面互不遮挡；宽屏上
+      它退化为一层透明浮层，坞与卡片照旧浮在画面上（见 deck.css）。 -->
+    <section class="deck" data-component="deck" data-side="right" aria-label="操作区">
+      <ra-key-layer data-when="control"></ra-key-layer>
+    </section>
 
     <!-- input-controls -->
   </div>

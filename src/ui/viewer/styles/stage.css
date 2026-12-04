@@ -153,12 +153,14 @@
   top: 12px;
 }
 
-/* Portrait nudge on touch devices: suggests landscape, never blocks input,
-   disappears on its own in landscape (orientation media query). */
+/* Orientation nudge on touch devices: the split layout made portrait
+   the recommended way to hold the phone, so the hint now shows in
+   landscape and suggests turning back to portrait. It never blocks
+   input and disappears on its own in portrait (media query). */
 .rotate-hint {
   display: none;
 }
-@media (orientation: portrait) and (pointer: coarse) {
+@media (orientation: landscape) and (pointer: coarse) {
   .rotate-hint:not(.is-dismissed) {
     display: flex;
     position: absolute;
