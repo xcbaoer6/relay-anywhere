@@ -6,6 +6,8 @@
 //   instead of firing.
 // - confirm keys (task manager, lock screen) arm on the first tap and
 //   only send on a second tap while armed.
+// - wide keys span the whole grid row (a deliberate full-width footer
+//   key, so an odd key count never leaves a ragged last row).
 export type KeyCategory = 'mouse' | 'nav' | 'mod' | 'shortcut' | 'keyboard';
 
 export interface KeySpec {
@@ -15,6 +17,7 @@ export interface KeySpec {
   tip?: string;
   confirm?: boolean;
   pressPhase?: boolean;
+  wide?: boolean;
 }
 
 export interface CardSpec {
@@ -82,6 +85,7 @@ export const CARD_SPECS: Record<CardSpec['category'], CardSpec> = {
       { action: 'sc-desktop', icon: 'desktop', label: '回桌面', tip: 'Super+D' },
       { action: 'sc-task', icon: 'task', label: '任务管理', tip: 'Ctrl+Shift+Esc', confirm: true },
       { action: 'sc-lock', icon: 'pin', label: '锁屏', tip: 'Super+L', confirm: true },
+      { action: 'sc-term-copy', icon: 'term-copy', label: '终端复制', tip: 'Ctrl+Shift+C', wide: true },
     ],
   },
 };

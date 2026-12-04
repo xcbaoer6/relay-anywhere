@@ -37,6 +37,11 @@ export const KEY_CHORDS: readonly KeyChord[] = [
     label: 'Ctrl+Shift+Esc',
     codes: [k('ControlLeft'), k('ShiftLeft'), k('Escape')],
   },
+  {
+    id: 'ctrl-shift-c',
+    label: 'Ctrl+Shift+C',
+    codes: [k('ControlLeft'), k('ShiftLeft'), k('KeyC')],
+  },
   { id: 'print-screen', label: 'Print Screen', codes: [k('PrintScreen')] },
   { id: 'super-d', label: 'Super+D', codes: [k('MetaLeft'), k('KeyD')] },
 ];

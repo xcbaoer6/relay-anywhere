@@ -230,6 +230,14 @@ ra-key-layer > * {
   font-weight: 600;
   color: var(--text-2);
 }
+/* Wide key: spans the full grid row as a footer key, icon and label
+   side by side instead of stacked. */
+.kd-key--wide {
+  grid-column: 1 / -1;
+  width: auto;
+  flex-direction: row;
+  gap: 6px;
+}
 .kd-key:active {
   transform: scale(0.96);
 }

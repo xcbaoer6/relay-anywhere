@@ -80,7 +80,7 @@ export class ViewerKeyCard extends HTMLElement {
 
   private keyMarkup(key: KeySpec): string {
     return `
-      <button type="button" class="kd-key" data-action="${key.action}"
+      <button type="button" class="kd-key${key.wide ? ' kd-key--wide' : ''}" data-action="${key.action}"
         aria-label="${key.label}">
         ${keyIcon(key.icon, 'kd-icon--key')}<small>${key.label}</small>
         <span class="kd-keylock">${keyIcon('lock')}</span>

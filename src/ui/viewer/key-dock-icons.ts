@@ -62,6 +62,9 @@ export const KEY_ICONS: Record<string, string> = {
   switch: '<rect x="3" y="8" width="13" height="11" rx="2"/><path d="M8 5h11a2 2 0 0 1 2 2v9"/>',
   desktop: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   task: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M6 14l3-3 3 3 5-5"/>',
+  'term-copy':
+    '<path d="M9 3h9a2 2 0 0 1 2 2v9"/><rect x="3" y="8" width="14" height="12" rx="2"/>' +
+    '<path d="m6.5 11.5 2.5 2.5-2.5 2.5M10 17.5h3.5"/>',
 };
 
 /** Wrap icon inner markup in an <svg> element with the shared icon class. */

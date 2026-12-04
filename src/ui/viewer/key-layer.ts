@@ -63,6 +63,7 @@ const SHORTCUT_ACTIONS: Record<string, string> = {
   'sc-desktop': 'super-d',
   'sc-task': 'ctrl-shift-esc',
   'sc-lock': 'super-l',
+  'sc-term-copy': 'ctrl-shift-c',
 };
 
 const MOUSE_BUTTONS: Record<string, 1 | 2 | 3> = {
