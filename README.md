@@ -16,9 +16,9 @@ browser entry point, no per-platform client apps.
 
 ## Status
 
-**v0.2.0 is released** — the agent-control update. relay-anywhere now
-ships an MCP server that lets your own AI agent operate the same desktop
-you watch in the browser:
+**v0.2.1 is released** — it builds on v0.2.0, the agent-control update.
+relay-anywhere ships an MCP server that lets your own AI agent operate
+the same desktop you watch in the browser:
 
 - **One MCP, two ways to act.** Semantic control (read the accessibility
   tree, click and type by element) through an
@@ -40,6 +40,13 @@ you watch in the browser:
   semantic adapter and the MCP bridge on a Linux host, starts
   everything, runs self-checks, and prints the watch link, the MCP
   endpoint, the token and a ready-to-paste agent configuration.
+- **Updates that find you.** The bridge checks for a newer release at
+  most once a day. When one exists, `session_info` carries the notice
+  and the operating guide makes the connected agent tell you and ask
+  before updating — nothing replaces itself silently. On your yes,
+  `./install.sh --update` rebuilds, restarts, health-checks and rolls
+  back on failure. Prefer hands-free? `./install.sh --auto-update`
+  registers a daily timer that does it unattended.
 
 The verified paths now are:
 
@@ -52,7 +59,7 @@ The verified paths now are:
 
 Both paths were exercised end to end against a real screen-relay engine
 through a public tunnel address for this release; see the
-[v0.2.0 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.2.0)
+[v0.2.1 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.2.1)
 for what is included and the known limitations, stated plainly.
 
 ## Quick start — working in about 10 minutes
