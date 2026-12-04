@@ -1,0 +1,217 @@
+// The key layer: composition of the category dock, the pop-out cards
+// and the held-modifier bar inside the stage. It owns the open/pinned
+// state and the card positioning (tail aimed at the tapped category),
+// and translates card actions into host operations. All sending goes
+// through the host callbacks the app injects — this component knows
+// nothing about transports, and the cards know nothing about sending.
+import { HID_KEYS } from '../../core/protocol/hid-keys.js';
+import { chordById } from '../../core/input/key-chords.js';
+import type { StickyState } from '../../core/input/sticky-modifiers.js';
+import { define } from '../shared/dom.js';
+import { CARD_SPECS, type KeyCategory } from './key-card-specs.js';
+import { ViewerKeyCard } from './key-card.js';
+import { ViewerKeyDock } from './key-dock.js';
+import { ViewerHeldBar } from './modifier-held-bar.js';
+
+export interface ModifierInfo {
+  code: number;
+  label: string;
+  state: StickyState;
+}
+
+/** Operations the layer needs from the app (input pipeline + panels). */
+export interface KeyLayerHost {
+  pointerButton(button: 1 | 2 | 3, phase: 'down' | 'up'): void;
+  doubleClick(): void;
+  wheel(steps: number): void;
+  chord(codes: readonly number[]): void;
+  toggleModifier(code: number): void;
+  releaseModifiers(): void;
+  modifierStates(): readonly ModifierInfo[];
+  openKeyboard(): void;
+}
+
+const MOD_ACTIONS: Record<string, { code: number; label: string }> = {
+  'mod-control': { code: HID_KEYS.ControlLeft!, label: 'Ctrl' },
+  'mod-alt': { code: HID_KEYS.AltLeft!, label: 'Alt' },
+  'mod-shift': { code: HID_KEYS.ShiftLeft!, label: 'Shift' },
+  'mod-meta': { code: HID_KEYS.MetaLeft!, label: 'Win' },
+};
+
+const NAV_ACTIONS: Record<string, string> = {
+  'key-escape': 'escape',
+  'key-tab': 'tab',
+  'key-backspace': 'backspace',
+  'key-enter': 'enter',
+  'key-up': 'ArrowUp',
+  'key-down': 'ArrowDown',
+  'key-left': 'ArrowLeft',
+  'key-right': 'ArrowRight',
+  'key-space': 'Space',
+};
+
+const SHORTCUT_ACTIONS: Record<string, string> = {
+  'sc-copy': 'ctrl-c',
+  'sc-paste': 'ctrl-v',
+  'sc-cut': 'ctrl-x',
+  'sc-undo': 'ctrl-z',
+  'sc-redo': 'ctrl-y',
+  'sc-select-all': 'ctrl-a',
+  'sc-find': 'ctrl-f',
+  'sc-save': 'ctrl-s',
+  'sc-switch': 'alt-tab',
+  'sc-desktop': 'super-d',
+  'sc-task': 'ctrl-shift-esc',
+  'sc-lock': 'super-l',
+};
+
+const MOUSE_BUTTONS: Record<string, 1 | 2 | 3> = {
+  'mouse-left': 1,
+  'mouse-mid': 2,
+  'mouse-right': 3,
+};
+
+export class ViewerKeyLayer extends HTMLElement {
+  host: KeyLayerHost | null = null;
+
+  private dock!: ViewerKeyDock;
+  private card!: ViewerKeyCard;
+  private heldBar!: ViewerHeldBar;
+  private openCategory: CardCategory | null = null;
+  private pinned = false;
+
+  connectedCallback(): void {
+    this.innerHTML = `
+      <ra-modifier-held-bar class="kd-held"></ra-modifier-held-bar>
+      <ra-key-dock class="kd-dock"></ra-key-dock>
+      <ra-key-card class="kd-card" hidden></ra-key-card>`;
+    this.dock = this.querySelector('ra-key-dock') as ViewerKeyDock;
+    this.card = this.querySelector('ra-key-card') as ViewerKeyCard;
+    this.heldBar = this.querySelector('ra-modifier-held-bar') as ViewerHeldBar;
+    this.dock.onCategory = (category) => this.toggleCategory(category);
+    this.dock.onSideChange = () => {
+      if (this.openCategory) this.positionCard();
+    };
+    this.card.onAction = (action) => this.dispatch(action);
+    this.card.onPressPhase = (action, phase) => {
+      const button = MOUSE_BUTTONS[action];
+      if (button) this.host?.pointerButton(button, phase);
+    };
+    this.card.onPinToggle = (pinned) => {
+      this.pinned = pinned;
+    };
+    this.heldBar.onReleaseAll = () => this.host?.releaseModifiers();
+    // A tap on the stage outside the layer closes an unpinned card and
+    // is consumed (same rule as the app's summoned bars): the tap that
+    // dismisses must not also click the remote.
+    this.parentElement?.addEventListener('pointerdown', this.onStageTap, { capture: true });
+  }
+
+  disconnectedCallback(): void {
+    this.parentElement?.removeEventListener('pointerdown', this.onStageTap, { capture: true });
+  }
+
+  /** Close any open card (session teardown, orientation flip). */
+  closeCard(): void {
+    this.openCategory = null;
+    this.card.hide();
+    this.dock.setActive(null);
+  }
+
+  /** Re-render the badge, the held bar and an open modifier card. */
+  refreshModifiers(): void {
+    const states = this.host?.modifierStates() ?? [];
+    const held = states.filter((mod) => mod.state !== 'off');
+    this.dock.setModBadge(held.length);
+    this.heldBar.render(
+      held.map((mod) => ({ label: mod.label, locked: mod.state === 'locked' })),
+    );
+    if (this.openCategory === 'mod') {
+      for (const [action, mod] of Object.entries(MOD_ACTIONS)) {
+        const info = states.find((entry) => entry.code === mod.code);
+        this.card.setKeyState(
+          action,
+          info?.state === 'armed' ? 'latch' : info?.state === 'locked' ? 'lock' : 'off',
+        );
+      }
+    }
+  }
+
+  private readonly onStageTap = (event: PointerEvent): void => {
+    if (!this.openCategory || this.pinned) return;
+    if (event.target instanceof Node && this.contains(event.target)) return;
+    this.closeCard();
+    event.stopPropagation();
+    event.preventDefault();
+  };
+
+  private toggleCategory(category: KeyCategory): void {
+    if (category === 'keyboard') {
+      this.closeCard();
+      this.host?.openKeyboard();
+      return;
+    }
+    if (this.openCategory === category) {
+      this.closeCard();
+      return;
+    }
+    this.openCategory = category;
+    this.card.show(CARD_SPECS[category], this.pinned);
+    this.dock.setActive(category);
+    this.refreshModifiers();
+    requestAnimationFrame(() => this.positionCard());
+  }
+
+  /** Place the card beside the dock, tail aimed at the open category. */
+  private positionCard(): void {
+    if (!this.openCategory) return;
+    const anchor = this.dock.anchorFor(this.openCategory);
+    if (!anchor) return;
+    const hostBox = this.getBoundingClientRect();
+    const anchorBox = anchor.getBoundingClientRect();
+    const cardBox = this.card.getBoundingClientRect();
+    const side = this.dock.dockSide;
+    this.card.dataset.side = side;
+    this.card.style.left = side === 'left' ? '74px' : 'auto';
+    this.card.style.right = side === 'right' ? '74px' : 'auto';
+    const anchorCentre = hostBox.bottom - (anchorBox.top + anchorBox.height / 2);
+    const maxBottom = Math.max(8, hostBox.height - cardBox.height - 8);
+    const bottom = Math.max(8, Math.min(anchorCentre - 46, maxBottom));
+    this.card.style.bottom = `${bottom}px`;
+    this.card.style.setProperty('--kd-tail-bottom', `${anchorCentre - bottom - 6}px`);
+  }
+
+  private dispatch(action: string): void {
+    const host = this.host;
+    if (!host) return;
+    if (action === 'mouse-double') {
+      host.doubleClick();
+      return;
+    }
+    if (action === 'wheel-up' || action === 'wheel-down') {
+      host.wheel(action === 'wheel-up' ? -1 : 1);
+      return;
+    }
+    const mod = MOD_ACTIONS[action];
+    if (mod) {
+      host.toggleModifier(mod.code);
+      return;
+    }
+    const nav = NAV_ACTIONS[action];
+    if (nav) {
+      const chord = chordById(nav);
+      if (chord) host.chord(chord.codes);
+      else if (HID_KEYS[nav] !== undefined) host.chord([HID_KEYS[nav]!]);
+      return;
+    }
+    const shortcut = SHORTCUT_ACTIONS[action];
+    if (shortcut) {
+      const chord = chordById(shortcut);
+      if (chord) host.chord(chord.codes);
+    }
+  }
+}
+
+type CardCategory = Exclude<KeyCategory, 'keyboard'>;
+
+define('ra-key-layer', ViewerKeyLayer);
