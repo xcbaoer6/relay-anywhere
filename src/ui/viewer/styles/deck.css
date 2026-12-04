@@ -101,12 +101,12 @@
       display: none;
     }
     .deck .kd-card__head {
-      height: 24px;
+      height: 22px;
       padding-bottom: 2px;
     }
     /* Cards tile the band's full width with compact keys: the
        compactness comes from tighter padding and gaps, not from
-       shrinking the tap targets (grid keys stay 42 px tall and a
+       shrinking the tap targets (grid keys stay 40 px tall and a
        full column wide). The two-column modifier grid keeps its
        centred 56 px tracks over the letter pad. */
     .deck .kd-card__grid {
@@ -121,14 +121,14 @@
     }
     .deck .kd-card__grid .kd-key {
       width: auto;
-      height: 42px;
+      height: 40px;
     }
     /* The touch plate flattens to a glide strip so the whole mouse
        card — buttons, scroll row, direction row, plate — fits the
        band without scrolling. */
     .deck .kd-touchpad {
-      height: 44px;
-      margin-top: 6px;
+      height: 38px;
+      margin-top: 4px;
     }
     /* Pad keys stretch to fill the band's width evenly. */
     .deck .kd-card__pad .kd-key {
