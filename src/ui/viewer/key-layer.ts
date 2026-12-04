@@ -211,6 +211,7 @@ export class ViewerKeyLayer extends HTMLElement {
     } else if (this.openCategory) {
       requestAnimationFrame(() => this.positionCard());
     }
+    this.syncFloatCard();
   }
 
   /** Set the controlled host's platform. An open shortcut card is
@@ -233,6 +234,18 @@ export class ViewerKeyLayer extends HTMLElement {
     this.openCategory = null;
     this.card.hide();
     this.dock.setActive(null);
+    this.syncFloatCard();
+  }
+
+  /** In the landscape split layout the modifier card leaves the
+   * deck column and floats over the picture (deck.css gives the
+   * class its glass-panel placement); every other card, and every
+   * other layout, keeps the card in its usual place. The card
+   * element and its behaviour are unchanged — only the class that
+   * selects its placement follows the open category and the mode. */
+  private syncFloatCard(): void {
+    const float = this.layoutMode === 'landscape' && this.openCategory === 'mod';
+    this.card.classList.toggle('kd-card--float', float);
   }
 
   /** Route one touchpad intent. Glide pixels become normalized
@@ -375,6 +388,7 @@ export class ViewerKeyLayer extends HTMLElement {
     );
     this.dock.setActive(category);
     this.refreshModifiers();
+    this.syncFloatCard();
     requestAnimationFrame(() => this.positionCard());
   }
 
