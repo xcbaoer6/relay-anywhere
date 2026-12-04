@@ -82,9 +82,10 @@
   border-radius: 1px;
   background: var(--border);
 }
-/* Collapsed into the top orb (bar-orbs.css): same exit motion the idle
-   fade used, now driven by the bar's own state instead of is-idle. */
-.viewer-topbar.is-orb {
+/* Tucked away by the idle clock (activity brings the bar straight
+   back): same exit motion the idle fade used, driven by the bar's
+   own state instead of is-idle. */
+.viewer-topbar.is-tucked {
   opacity: 0;
   transform: translate(-50%, -10px) scale(0.96);
   pointer-events: none;

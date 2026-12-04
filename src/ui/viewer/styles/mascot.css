@@ -1,13 +1,13 @@
-/* Idle mascot overlay: circular plush-bunny badges over the stage.
-   Both badges have fixed geometry — the center one plays the idle clip
+/* Idle mascot overlay: one circular plush-bunny badge over the
+   stage, shown only in the middle while the session idles — while
+   the user works, nothing of it stays on screen (a badge parked in
+   a corner still covers the picture). The badge plays the idle clip
    at a quarter of the stage's short side and lets every click fall
-   through to the stage; the corner one is a small avatar under the top
-   bar's right end, clear of the touch pads (bottom corners) and the
-   centered banners. Mode changes crossfade with opacity/transform
-   only: animating the badge box made the video rescale per frame and
-   judder, so width/left/top never transition. The video fades in over
-   the identical still once it can play, which keeps mode changes and
-   loop restarts free of flashes. */
+   through to the stage. Mode changes crossfade with opacity and
+   transform only: animating the badge box made the video rescale
+   per frame and judder, so width/left/top never transition. The
+   video fades in over the identical still once it can play, which
+   keeps mode changes and loop restarts free of flashes. */
 ra-viewer-mascot {
   position: absolute;
   inset: 0;
@@ -41,14 +41,6 @@ ra-viewer-mascot {
   aspect-ratio: 1;
   transform: translate(-50%, -50%) scale(1) translateZ(0);
 }
-.mascot--corner {
-  right: 14px;
-  top: 64px;
-  width: 44px;
-  aspect-ratio: 1;
-  transform: scale(1) translateZ(0);
-  opacity: 0.88;
-}
 .mascot__still,
 .mascot__video {
   position: absolute;
@@ -67,27 +59,12 @@ ra-viewer-mascot {
   opacity: 1;
 }
 
-/* Inactive badge: faded and shrunk a touch, then visibility-hidden so
-   it can never intercept or paint. The corner badge is the one
-   interactive spot in corner mode. */
-ra-viewer-mascot[data-mode='center'] .mascot--corner {
-  opacity: 0;
-  transform: scale(0.6) translateZ(0);
-  visibility: hidden;
-}
-ra-viewer-mascot[data-mode='corner'] .mascot--center {
+/* Hidden mode: faded and shrunk a touch, then visibility-hidden so
+   the badge can never paint over the picture. */
+ra-viewer-mascot[data-mode='hidden'] .mascot--center {
   opacity: 0;
   transform: translate(-50%, -50%) scale(0.85) translateZ(0);
   visibility: hidden;
-}
-ra-viewer-mascot[data-mode='corner'] .mascot--corner {
-  pointer-events: auto;
-  cursor: pointer;
-  visibility: visible;
-  transition:
-    opacity 200ms,
-    transform 200ms var(--t),
-    visibility 0s;
 }
 ra-viewer-mascot[data-mode='center'] .mascot--center {
   visibility: visible;

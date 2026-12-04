@@ -54,18 +54,14 @@ export class ViewerApp extends HTMLElement {
   private stage!: ViewerStage;
   private stageEl!: HTMLElement;
   private mascot: ViewerMascot | null = null;
-  /** Corner-avatar recall: pins the mascot to the middle until the next
-   * real operation (stage gesture, key-layer press, takeover). */
-  private mascotPinned = false;
   private frame = 'connecting';
   private prevFrame = '';
-  /** The top bar is either shown or tucked into its floating orb. It
-   * starts shown; the idle clock tucks it; an orb tap summons it back
-   * as an overlay (topSummoned) until the idle clock, another orb tap,
-   * an Escape, or a tap on the stage puts it away again. */
+  /** The top bar is either shown or tucked away. It starts shown;
+   * the idle clock tucks it (leaving the picture fully clear — no
+   * floating handle stays behind on the picture), and any activity
+   * brings it straight back via wake(). */
   private topbar!: HTMLElement;
   private topCollapsed = false;
-  private topSummoned = false;
   /** Shared pointer position: stage gestures and the touch pads both write
    * here (core state); the stage overlay renders it from here. */
   private pointer = new PointerPosition();
@@ -96,8 +92,6 @@ export class ViewerApp extends HTMLElement {
     this.controls = new ViewerControls(this, deps.session, deps.host, this.input, deps.keys);
     this.controls.update(false);
     this.stage.onGesture = (gesture) => {
-      this.mascotPinned = false;
-      this.syncMascot();
       // A stage press in flight freezes the landscape deck side: the
       // deck never swaps sides mid-drag.
       if (gesture.kind === 'down') this.keyLayer.setStageBusy(true);
@@ -112,8 +106,6 @@ export class ViewerApp extends HTMLElement {
       this.releaseInput();
     };
     const pressButton = (button: 1 | 2 | 3, phase: 'down' | 'up') => {
-      this.mascotPinned = false;
-      this.syncMascot();
       const { x, y } = this.pointer.position;
       this.input.gesture({ kind: phase, button, x, y, origin: 'virtual', discrete: true });
     };
@@ -131,8 +123,6 @@ export class ViewerApp extends HTMLElement {
         pressButton(3, 'up');
       },
       pointerGlide: (dx, dy) => {
-        this.mascotPinned = false;
-        this.syncMascot();
         if (this.pointer.translate(dx, dy, 'virtual')) this.syncCursor();
         this.input.gesture({ kind: 'move', ...this.pointer.position, origin: 'virtual', discrete: false });
       },
@@ -143,8 +133,6 @@ export class ViewerApp extends HTMLElement {
         pressButton(1, 'up');
       },
       wheel: (axis, steps) => {
-        this.mascotPinned = false;
-        this.syncMascot();
         this.input.gesture({
           kind: 'wheel',
           axis,
@@ -155,8 +143,6 @@ export class ViewerApp extends HTMLElement {
         });
       },
       chord: (codes) => {
-        this.mascotPinned = false;
-        this.syncMascot();
         this.input.chord(codes);
       },
       toggleModifier: (code) => this.input.toggleSticky(code),
@@ -181,18 +167,10 @@ export class ViewerApp extends HTMLElement {
     const mascot = find(this, 'ra-viewer-mascot');
     if (!(mascot instanceof ViewerMascot)) throw new Error('Viewer mascot is unavailable');
     this.mascot = mascot;
-    this.mascot.onRecall = () => {
-      if (this.frame !== 'view') return;
-      this.mascotPinned = true;
-      this.syncMascot();
-    };
     find(this, '[data-dismiss-rotate]').addEventListener('click', () => {
       find(this, '.rotate-hint').classList.add('is-dismissed');
     });
     this.topbar = find(this, '.viewer-topbar');
-    for (const orb of all<HTMLButtonElement>(this, '[data-orb]')) {
-      orb.addEventListener('click', () => this.toggleOrb());
-    }
     this.applyBars();
     this.bind();
     const decoder = deps.createDecoder(this.stage.canvas);
@@ -294,38 +272,7 @@ export class ViewerApp extends HTMLElement {
     for (const event of ['pointermove', 'pointerdown', 'keydown', 'click', 'focusin']) {
       this.addEventListener(event, this.wake, { passive: true });
     }
-    // Discrete actions (not hover) end a corner-avatar recall: the next
-    // deliberate touch counts as operating, so the mascot tucks away.
-    // The badge's own events are stopped inside the component and never
-    // reach these listeners.
-    for (const event of ['pointerdown', 'keydown', 'click']) {
-      this.addEventListener(event, this.unpinMascot, { passive: true });
-    }
     for (const popover of all(this, '[popover]')) popover.addEventListener('toggle', this.wake);
-    // A stage tap while the bar is summoned puts the bar away instead of
-    // reaching the remote: capture-phase, so the stage never sees it.
-    this.addEventListener(
-      'pointerdown',
-      (event) => {
-        if (!this.topSummoned) return;
-        if (this.stage.contains(event.target as Node)) {
-          this.collapseSummoned();
-          event.stopPropagation();
-          event.preventDefault();
-        }
-      },
-      { capture: true },
-    );
-    this.addEventListener(
-      'keydown',
-      (event) => {
-        if (event.key === 'Escape' && this.topSummoned) {
-          this.collapseSummoned();
-          event.stopPropagation();
-        }
-      },
-      { capture: true },
-    );
     const signal = this.lifecycle.signal;
     window.addEventListener('blur', () => this.releaseInput(), { signal });
     window.addEventListener(
@@ -376,6 +323,12 @@ export class ViewerApp extends HTMLElement {
 
   private readonly wake = () => {
     this.viewer.classList.remove('is-idle');
+    // Any activity brings a tucked bar straight back; the idle clock
+    // below is the only thing that ever tucks it.
+    if (this.topCollapsed) {
+      this.topCollapsed = false;
+      this.applyBars();
+    }
     this.syncMascot();
     clearTimeout(this.idleTimer);
     if (this.viewer.dataset.state !== 'view' && this.viewer.dataset.state !== 'control') return;
@@ -390,43 +343,17 @@ export class ViewerApp extends HTMLElement {
   };
 
   private applyBars(): void {
-    this.topbar.classList.toggle('is-orb', this.topCollapsed);
-    this.viewer.dataset.orbTop = this.topCollapsed
-      ? 'shown'
-      : this.topSummoned
-        ? 'open'
-        : 'hidden';
-  }
-
-  private toggleOrb(): void {
-    if (this.topCollapsed) {
-      this.topCollapsed = false;
-      this.topSummoned = true;
-    } else if (this.topSummoned) {
-      this.topSummoned = false;
-      this.topCollapsed = true;
-    } else return;
-    this.applyBars();
-    this.wake();
-  }
-
-  private collapseSummoned(): void {
-    if (!this.topSummoned) return;
-    this.topSummoned = false;
-    this.topCollapsed = true;
-    this.applyBars();
+    this.topbar.classList.toggle('is-tucked', this.topCollapsed);
   }
 
   private collapseAllBars(): void {
     this.topCollapsed = true;
-    this.topSummoned = false;
     this.applyBars();
   }
 
   /** The initial bar state: top bar shown. */
   private resetBars(): void {
     this.topCollapsed = false;
-    this.topSummoned = false;
     this.applyBars();
   }
 
@@ -443,22 +370,16 @@ export class ViewerApp extends HTMLElement {
     this.wake();
   }
 
-  private readonly unpinMascot = () => {
-    if (!this.mascotPinned) return;
-    this.mascotPinned = false;
-    this.syncMascot();
-  };
-
   /** The mascot belongs in the middle only while the session is
    * connected, not taken over, and untouched (the same idle clock that
-   * hides the bars) — or while a corner-avatar recall pins it there.
-   * Every other moment it stays tucked in the corner. */
+   * hides the bars). Every other moment it is hidden outright — there
+   * is no parked corner badge, so nothing of it covers the picture
+   * while the user works. */
   private syncMascot(): void {
     if (!this.mascot) return;
     const centered =
-      this.frame === 'view' &&
-      (this.mascotPinned || this.viewer.classList.contains('is-idle'));
-    this.mascot.mode = centered ? 'center' : 'corner';
+      this.frame === 'view' && this.viewer.classList.contains('is-idle');
+    this.mascot.mode = centered ? 'center' : 'hidden';
   }
 
   /** Push the shared pointer position to the stage's cursor overlay
@@ -501,7 +422,6 @@ export class ViewerApp extends HTMLElement {
       closed: 'closed',
     }[state.status];
     this.frame = frame;
-    if (frame !== 'view') this.mascotPinned = false;
     this.viewer.dataset.state = frame;
     this.stage.canInput = state.status === 'controlling';
     this.stage.panEnabled = frame === 'view' || frame === 'control' || frame === 'taken';

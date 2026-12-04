@@ -1,27 +1,24 @@
-// Idle mascot overlay: while the session is connected and untouched the
-// plush bunny badge sits in the middle of the stage, playing its idle
-// clip; the moment the user operates it tucks away to a small corner
-// avatar, and it comes back to the middle once the session is watching
-// and idle again. This component is display only — the app owns the
-// state inputs (session frame, idle clock, gestures) and sets the mode;
-// clicking the corner avatar asks the app to recall it via onRecall.
+// Idle mascot overlay: while the session is connected and untouched
+// the plush bunny badge sits in the middle of the stage, playing its
+// idle clip; the moment the user operates it disappears entirely, and
+// it comes back to the middle once the session is watching and idle
+// again. This component is display only — the app owns the state
+// inputs (session frame, idle clock) and sets the mode. Nothing of
+// the mascot stays on screen while the user works: a badge parked in
+// a corner still covers the picture's content, so there is no corner
+// mode.
 //
-// The two badges (center, corner) have fixed geometry; a mode change is
-// a pure opacity/transform crossfade between them. Animating the badge
-// box itself (width/left/top) made the video rescale every frame and
-// judder, and hiding the video with display:none restarted playback
-// with a visible flash — neither happens here: the still image is
-// always painted under the video, and the video only fades in once it
-// can play, so mode changes and loop restarts never show a hard cut.
+// The still image is always painted under the video, and the video
+// only fades in once it can play, so mode changes and loop restarts
+// never show a hard cut; hiding is a fade plus visibility, never
+// display:none on the video (which restarted playback with a flash).
 import { define } from '../shared/dom.js';
 
-export type MascotMode = 'center' | 'corner';
+export type MascotMode = 'center' | 'hidden';
 
 export class ViewerMascot extends HTMLElement {
-  onRecall: (() => void) | null = null;
-
   private video: HTMLVideoElement | null = null;
-  private currentMode: MascotMode = 'corner';
+  private currentMode: MascotMode = 'hidden';
 
   connectedCallback(): void {
     this.innerHTML = `
@@ -36,9 +33,6 @@ export class ViewerMascot extends HTMLElement {
           playsinline
           preload="metadata"
         ></video>
-      </div>
-      <div class="mascot mascot--corner">
-        <img class="mascot__still" src="mascot.webp" alt="" draggable="false" />
       </div>`;
     this.setAttribute('role', 'img');
     this.setAttribute('aria-label', '吉祥物');
@@ -53,17 +47,6 @@ export class ViewerMascot extends HTMLElement {
       this.video?.remove();
       this.video = null;
     });
-    // The corner avatar is the one interactive spot: its events must not
-    // bubble into the app's activity listeners, or the recall click
-    // would count as fresh activity and hide the badge it just recalled.
-    this.addEventListener('pointerdown', (event) => {
-      if (this.currentMode === 'corner') event.stopPropagation();
-    });
-    this.addEventListener('click', (event) => {
-      if (this.currentMode !== 'corner') return;
-      event.stopPropagation();
-      this.onRecall?.();
-    });
   }
 
   disconnectedCallback(): void {
@@ -74,7 +57,7 @@ export class ViewerMascot extends HTMLElement {
     return this.currentMode;
   }
 
-  /** Center plays the idle clip; corner pauses it (the still shows). */
+  /** Center plays the idle clip; hidden pauses it (nothing shows). */
   set mode(mode: MascotMode) {
     if (this.currentMode === mode) return;
     this.currentMode = mode;
