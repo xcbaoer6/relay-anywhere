@@ -352,6 +352,11 @@ ra-key-layer > * {
   font-size: 9.5px;
   font-weight: 600;
   color: var(--text-2);
+  /* A key label never wraps: at the slim deck's key widths a
+     three-or-four-character label sits within a pixel of the
+     wrap threshold, and a wrapped label doubles the key's content
+     height and spills over its neighbours (round 36). */
+  white-space: nowrap;
 }
 /* Wide key: spans the full grid row as a footer key, icon and label
    side by side instead of stacked. */
