@@ -166,9 +166,6 @@ export class ViewerApp extends HTMLElement {
     const mascot = find(this, 'ra-viewer-mascot');
     if (!(mascot instanceof ViewerMascot)) throw new Error('Viewer mascot is unavailable');
     this.mascot = mascot;
-    find(this, '[data-dismiss-rotate]').addEventListener('click', () => {
-      find(this, '.rotate-hint').classList.add('is-dismissed');
-    });
     this.topbar = find(this, '.viewer-topbar');
     const ball = find(this, 'ra-topbar-ball');
     if (!(ball instanceof TopbarBall)) throw new Error('Top bar ball is unavailable');
