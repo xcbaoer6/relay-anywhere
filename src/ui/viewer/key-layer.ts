@@ -5,6 +5,7 @@
 // through the host callbacks the app injects — this component knows
 // nothing about transports, and the cards know nothing about sending.
 import { HID_KEYS } from '../../core/protocol/hid-keys.js';
+import { DeckSideDecider } from '../../core/input/deck-side.js';
 import { chordById, shortcutChord, type ShortcutAction } from '../../core/input/key-chords.js';
 import type { HostPlatform } from '../../ports/host-transport.js';
 import {
@@ -46,7 +47,18 @@ export interface KeyLayerHost {
   releaseModifiers(): void;
   modifierStates(): readonly ModifierInfo[];
   openKeyboard(): void;
+  /** The stage element's size in CSS pixels: touchpad glide deltas
+   * are normalized against the picture, not against the deck the
+   * layer happens to live in (the two differ in split layouts). */
+  stageBox(): { width: number; height: number };
 }
+
+/** How the deck is laid out around the picture (see deck.css): an
+ * overlay on wide screens, a band under the picture in portrait, a
+ * column beside the picture in landscape. The app reports the mode;
+ * the layer only adapts behaviour (card positioning, tap-to-dismiss,
+ * deck side switching) to it. */
+export type KeyLayoutMode = 'overlay' | 'portrait' | 'landscape';
 
 const MOD_ACTIONS: Record<string, { code: number; label: string }> = {
   'mod-control': { code: HID_KEYS.ControlLeft!, label: 'Ctrl' },
@@ -125,6 +137,18 @@ export class ViewerKeyLayer extends HTMLElement {
   private glideFrame = 0;
   private scrollTag: HTMLElement | null = null;
   private scrollTagTimer = 0;
+  /** Layout mode reported by the app; behaviour adapts to it. */
+  private layoutMode: KeyLayoutMode = 'overlay';
+  /** Landscape deck side: the decider watches the pointer half and
+   * moves the deck to the other side (deck.css reads data-side). */
+  private sideDecider = new DeckSideDecider();
+  private lastPointerX = 0.5;
+  private stageBusy = false;
+  private layerPointers = new Set<number>();
+  private buttonsHeld = 0;
+  private padDrag = false;
+  private sideTimer = 0;
+  private tapSurface: HTMLElement | null = null;
   /** Touchpad scroll quantization: finger pixels accumulate here and
    * a whole wheel step is sent the moment one completes, per axis. */
   private padScrollV = new ScrollAccumulator(PAD_SCROLL_PX_PER_STEP);
@@ -152,13 +176,15 @@ export class ViewerKeyLayer extends HTMLElement {
     };
     this.card.onAction = (action) => this.dispatch(action);
     this.card.onPressPhase = (action, phase) => {
+      this.buttonsHeld = Math.max(0, this.buttonsHeld + (phase === 'down' ? 1 : -1));
       const button = MOUSE_BUTTONS[action];
       if (button) {
         this.host?.pointerButton(button, phase);
-        return;
+      } else {
+        const dir = GLIDE_ACTIONS[action];
+        if (dir) this.glidePhase(dir, phase);
       }
-      const dir = GLIDE_ACTIONS[action];
-      if (dir) this.glidePhase(dir, phase);
+      if (phase === 'up') this.evaluateSide();
     };
     this.card.onPinToggle = (pinned) => {
       this.pinned = pinned;
@@ -167,13 +193,96 @@ export class ViewerKeyLayer extends HTMLElement {
     this.heldBar.onReleaseAll = () => this.host?.releaseModifiers();
     // A tap on the stage outside the layer closes an unpinned card and
     // is consumed (same rule as the app's summoned bars): the tap that
-    // dismisses must not also click the remote.
-    this.parentElement?.addEventListener('pointerdown', this.onStageTap, { capture: true });
+    // dismisses must not also click the remote. Overlay mode only —
+    // in the split layouts the card covers nothing, so stage taps are
+    // the user's to keep. The layer now lives in the deck region, so
+    // the tap surface is the whole viewer, not the parent element.
+    this.tapSurface = this.closest<HTMLElement>('.viewer') ?? this.parentElement;
+    this.tapSurface?.addEventListener('pointerdown', this.onStageTap, { capture: true });
+    // Track fingers on the layer itself: while any operation is in
+    // flight the landscape deck must not switch sides.
+    this.addEventListener('pointerdown', this.onLayerPointerDown);
+    this.addEventListener('pointerup', this.onLayerPointerUp);
+    this.addEventListener('pointercancel', this.onLayerPointerUp);
+    this.applyDeckSide();
   }
 
   disconnectedCallback(): void {
     this.stopGlide();
-    this.parentElement?.removeEventListener('pointerdown', this.onStageTap, { capture: true });
+    clearTimeout(this.sideTimer);
+    this.tapSurface?.removeEventListener('pointerdown', this.onStageTap, { capture: true });
+    this.tapSurface = null;
+  }
+
+  /** Report the layout mode (the app derives it from the viewport).
+   * Leaving overlay mode drops the card's floating placement so the
+   * split layout's in-flow geometry takes over. */
+  setLayoutMode(mode: KeyLayoutMode): void {
+    if (mode === this.layoutMode) return;
+    this.layoutMode = mode;
+    if (mode !== 'overlay') {
+      this.card.style.left = '';
+      this.card.style.right = '';
+      this.card.style.bottom = '';
+    } else if (this.openCategory) {
+      requestAnimationFrame(() => this.positionCard());
+    }
+    this.evaluateSide();
+  }
+
+  /** Feed the shared pointer position (frame fraction) for the
+   * landscape deck-side decision. */
+  notePointer(x: number): void {
+    this.lastPointerX = x;
+    this.evaluateSide();
+  }
+
+  /** Report a stage drag starting or ending (deck-side busy input). */
+  setStageBusy(busy: boolean): void {
+    if (busy === this.stageBusy) return;
+    this.stageBusy = busy;
+    this.evaluateSide();
+  }
+
+  private readonly onLayerPointerDown = (event: PointerEvent): void => {
+    this.layerPointers.add(event.pointerId);
+    this.evaluateSide();
+  };
+
+  private readonly onLayerPointerUp = (event: PointerEvent): void => {
+    this.layerPointers.delete(event.pointerId);
+    this.evaluateSide();
+  };
+
+  /** Whether an operation is in flight: a stage drag, a finger on the
+   * deck, a held press-phase key, a touchpad drag, an active glide,
+   * or a sticky modifier still held or locked. */
+  private sideBusy(): boolean {
+    if (this.stageBusy || this.layerPointers.size > 0) return true;
+    if (this.buttonsHeld > 0 || this.padDrag || this.glideFrame !== 0) return true;
+    return (this.host?.modifierStates() ?? []).some((mod) => mod.state !== 'off');
+  }
+
+  /** Run one deck-side sample; on a switch, mirror the new side into
+   * the deck region. A pending switch re-arms a one-shot re-check so
+   * a parked pointer still completes its dwell. */
+  private evaluateSide(): void {
+    clearTimeout(this.sideTimer);
+    if (this.layoutMode !== 'landscape') return;
+    const next = this.sideDecider.sample({
+      x: this.lastPointerX,
+      busy: this.sideBusy(),
+      now: performance.now(),
+    });
+    if (next) this.applyDeckSide();
+    if (this.sideDecider.pending) {
+      this.sideTimer = window.setTimeout(() => this.evaluateSide(), 650);
+    }
+  }
+
+  private applyDeckSide(): void {
+    const deck = this.parentElement;
+    if (deck) deck.dataset.side = this.sideDecider.side;
   }
 
   /** Set the controlled host's platform. An open shortcut card is
@@ -191,6 +300,9 @@ export class ViewerKeyLayer extends HTMLElement {
   closeCard(): void {
     this.stopGlide();
     this.hideScrollTag();
+    this.layerPointers.clear();
+    this.buttonsHeld = 0;
+    this.padDrag = false;
     this.openCategory = null;
     this.card.hide();
     this.dock.setActive(null);
@@ -205,7 +317,7 @@ export class ViewerKeyLayer extends HTMLElement {
     if (!host) return;
     switch (intent.type) {
       case 'glide': {
-        const box = this.getBoundingClientRect();
+        const box = host.stageBox();
         if (box.width === 0 || box.height === 0) return;
         const gain = padGain(intent.speed);
         host.pointerGlide((intent.dx * gain) / box.width, (intent.dy * gain) / box.height);
@@ -226,10 +338,13 @@ export class ViewerKeyLayer extends HTMLElement {
         host.rightClick();
         return;
       case 'dragStart':
+        this.padDrag = true;
         host.pointerButton(1, 'down');
         return;
       case 'dragEnd':
+        this.padDrag = false;
         host.pointerButton(1, 'up');
+        this.evaluateSide();
         return;
       case 'fingers':
         return;
@@ -309,6 +424,7 @@ export class ViewerKeyLayer extends HTMLElement {
   }
 
   private readonly onStageTap = (event: PointerEvent): void => {
+    if (this.layoutMode !== 'overlay') return;
     if (!this.openCategory || this.pinned) return;
     if (event.target instanceof Node && this.contains(event.target)) return;
     this.closeCard();
@@ -336,8 +452,11 @@ export class ViewerKeyLayer extends HTMLElement {
     requestAnimationFrame(() => this.positionCard());
   }
 
-  /** Place the card beside the dock, tail aimed at the open category. */
+  /** Place the card beside the dock, tail aimed at the open category.
+   * Overlay mode only: in the split layouts the card is in flow and
+   * the deck's own geometry places it. */
   private positionCard(): void {
+    if (this.layoutMode !== 'overlay') return;
     if (!this.openCategory) return;
     const anchor = this.dock.anchorFor(this.openCategory);
     if (!anchor) return;

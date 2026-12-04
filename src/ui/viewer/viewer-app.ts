@@ -52,6 +52,7 @@ export class ViewerApp extends HTMLElement {
   private controls!: ViewerControls;
   private keyLayer!: ViewerKeyLayer;
   private stage!: ViewerStage;
+  private stageEl!: HTMLElement;
   private mascot: ViewerMascot | null = null;
   /** Corner-avatar recall: pins the mascot to the middle until the next
    * real operation (stage gesture, key-layer press, takeover). */
@@ -81,6 +82,7 @@ export class ViewerApp extends HTMLElement {
     const stage = find(this, 'ra-viewer-stage');
     if (!(stage instanceof ViewerStage)) throw new Error('Viewer stage is unavailable');
     this.stage = stage;
+    this.stageEl = find(this, '.stage');
     find(this, '.viewer-topbar__name').textContent = deps.title;
     find(this, '[data-connecting-name]').textContent = deps.title;
     document.title = `relay-anywhere · ${deps.title}`;
@@ -96,12 +98,19 @@ export class ViewerApp extends HTMLElement {
     this.stage.onGesture = (gesture) => {
       this.mascotPinned = false;
       this.syncMascot();
+      // A stage press in flight freezes the landscape deck side: the
+      // deck never swaps sides mid-drag.
+      if (gesture.kind === 'down') this.keyLayer.setStageBusy(true);
+      else if (gesture.kind === 'up') this.keyLayer.setStageBusy(false);
       if (gesture.kind !== 'wheel' && gesture.x !== undefined && gesture.y !== undefined) {
         if (this.pointer.set(gesture.x, gesture.y, gesture.origin)) this.syncCursor();
       }
       this.input.gesture(gesture);
     };
-    this.stage.onCancel = () => this.releaseInput();
+    this.stage.onCancel = () => {
+      this.keyLayer.setStageBusy(false);
+      this.releaseInput();
+    };
     const pressButton = (button: 1 | 2 | 3, phase: 'down' | 'up') => {
       this.mascotPinned = false;
       this.syncMascot();
@@ -159,7 +168,12 @@ export class ViewerApp extends HTMLElement {
           state: this.input.stickyState(code),
         })),
       openKeyboard: () => this.controls.openTextPanel(),
+      stageBox: () => {
+        const rect = this.stageEl.getBoundingClientRect();
+        return { width: rect.width, height: rect.height };
+      },
     };
+    this.syncLayoutMode();
     // Sticky changes render in exactly one place: the key layer.
     this.input.onStickyChange = () => {
       this.keyLayer.refreshModifiers();
@@ -343,6 +357,7 @@ export class ViewerApp extends HTMLElement {
     const onFlipCandidate = () => {
       window.clearTimeout(flipTimer);
       flipTimer = window.setTimeout(() => {
+        this.syncLayoutMode();
         const landscape = window.innerWidth >= window.innerHeight;
         if (landscape === lastLandscape) return;
         lastLandscape = landscape;
@@ -446,10 +461,29 @@ export class ViewerApp extends HTMLElement {
     this.mascot.mode = centered ? 'center' : 'corner';
   }
 
-  /** Push the shared pointer position to the stage's cursor overlay. */
+  /** Push the shared pointer position to the stage's cursor overlay
+   * and to the key layer (the landscape deck follows the pointer). */
   private syncCursor(): void {
     const { x, y } = this.pointer.position;
     this.stage.renderPointer(x, y, this.pointer.origin);
+    this.keyLayer.notePointer(x);
+  }
+
+  /** Derive the deck layout mode from the viewport (mirrors the
+   * breakpoints in deck.css: the device fills the window, so window
+   * dimensions stand in for the container's) and report it. */
+  private syncLayoutMode(): void {
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    const mode = !coarse
+      ? 'overlay'
+      : width <= 767 && height >= width
+        ? 'portrait'
+        : height <= 480 && width > height
+          ? 'landscape'
+          : 'overlay';
+    this.keyLayer.setLayoutMode(mode);
   }
 
   private releaseInput(): void {
