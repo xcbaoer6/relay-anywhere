@@ -3,8 +3,10 @@
 // - pressPhase keys report down on press and up on release: mouse
 //   buttons (a hold becomes a drag, a quick tap a click) and pointer
 //   glide keys (a tap nudges the pointer one step, a hold glides it).
-// - spacer keys render an empty cell; they only exist to keep the
-//   glide cross centred in the mouse card's grid.
+// - spacer keys render an empty cell; they only exist to pad a row
+//   out to the grid's column count, so the rows below it stay in
+//   their intended lines (the mouse card's scroll row carries one,
+//   keeping its four direction keys together on the last row).
 // - tip keys (shortcuts) reveal the combo they send on a 0.4 s hold
 //   instead of firing.
 // - confirm keys (task manager, lock screen) arm on the first tap and
@@ -87,18 +89,18 @@ export const CARD_SPECS: Record<CardSpec['category'], CardSpec> = {
   mouse: {
     category: 'mouse',
     title: '鼠标',
-    columns: 3,
+    columns: 4,
     keys: [
       { action: 'mouse-left', icon: 'mouse-left', label: '左键', pressPhase: true },
       { action: 'mouse-right', icon: 'mouse-right', label: '右键', pressPhase: true },
       { action: 'mouse-mid', icon: 'mouse-mid', label: '中键', pressPhase: true },
+      { action: 'mouse-double', icon: 'mouse-double', label: '双击' },
       { action: 'wheel-up', icon: 'wheel-up', label: '上滚' },
       { action: 'wheel-down', icon: 'wheel-down', label: '下滚' },
-      { action: 'mouse-double', icon: 'mouse-double', label: '双击' },
-      SPACER,
-      { action: 'glide-up', icon: 'up', label: '上', pressPhase: true },
+      { action: 'key-enter', icon: 'enter', label: '回车' },
       SPACER,
       { action: 'glide-left', icon: 'left', label: '左', pressPhase: true },
+      { action: 'glide-up', icon: 'up', label: '上', pressPhase: true },
       { action: 'glide-down', icon: 'down', label: '下', pressPhase: true },
       { action: 'glide-right', icon: 'right', label: '右', pressPhase: true },
     ],
