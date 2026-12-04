@@ -5,7 +5,6 @@
 // through the host callbacks the app injects — this component knows
 // nothing about transports, and the cards know nothing about sending.
 import { HID_KEYS } from '../../core/protocol/hid-keys.js';
-import { DeckSideDecider } from '../../core/input/deck-side.js';
 import { chordById, shortcutChord, type ShortcutAction } from '../../core/input/key-chords.js';
 import type { HostPlatform } from '../../ports/host-transport.js';
 import {
@@ -55,9 +54,9 @@ export interface KeyLayerHost {
 
 /** How the deck is laid out around the picture (see deck.css): an
  * overlay on wide screens, a band under the picture in portrait, a
- * column beside the picture in landscape. The app reports the mode;
- * the layer only adapts behaviour (card positioning, tap-to-dismiss,
- * deck side switching) to it. */
+ * fixed column on the right of the picture in landscape. The app
+ * reports the mode; the layer only adapts behaviour (card
+ * positioning, tap-to-dismiss) to it. */
 export type KeyLayoutMode = 'overlay' | 'portrait' | 'landscape';
 
 const MOD_ACTIONS: Record<string, { code: number; label: string }> = {
@@ -139,15 +138,8 @@ export class ViewerKeyLayer extends HTMLElement {
   private scrollTagTimer = 0;
   /** Layout mode reported by the app; behaviour adapts to it. */
   private layoutMode: KeyLayoutMode = 'overlay';
-  /** Landscape deck side: the decider watches the pointer half and
-   * moves the deck to the other side (deck.css reads data-side). */
-  private sideDecider = new DeckSideDecider();
-  private lastPointerX = 0.5;
-  private stageBusy = false;
-  private layerPointers = new Set<number>();
   private buttonsHeld = 0;
   private padDrag = false;
-  private sideTimer = 0;
   private tapSurface: HTMLElement | null = null;
   /** Touchpad scroll quantization: finger pixels accumulate here and
    * a whole wheel step is sent the moment one completes, per axis. */
@@ -184,7 +176,6 @@ export class ViewerKeyLayer extends HTMLElement {
         const dir = GLIDE_ACTIONS[action];
         if (dir) this.glidePhase(dir, phase);
       }
-      if (phase === 'up') this.evaluateSide();
     };
     this.card.onPinToggle = (pinned) => {
       this.pinned = pinned;
@@ -199,17 +190,10 @@ export class ViewerKeyLayer extends HTMLElement {
     // the tap surface is the whole viewer, not the parent element.
     this.tapSurface = this.closest<HTMLElement>('.viewer') ?? this.parentElement;
     this.tapSurface?.addEventListener('pointerdown', this.onStageTap, { capture: true });
-    // Track fingers on the layer itself: while any operation is in
-    // flight the landscape deck must not switch sides.
-    this.addEventListener('pointerdown', this.onLayerPointerDown);
-    this.addEventListener('pointerup', this.onLayerPointerUp);
-    this.addEventListener('pointercancel', this.onLayerPointerUp);
-    this.applyDeckSide();
   }
 
   disconnectedCallback(): void {
     this.stopGlide();
-    clearTimeout(this.sideTimer);
     this.tapSurface?.removeEventListener('pointerdown', this.onStageTap, { capture: true });
     this.tapSurface = null;
   }
@@ -227,62 +211,6 @@ export class ViewerKeyLayer extends HTMLElement {
     } else if (this.openCategory) {
       requestAnimationFrame(() => this.positionCard());
     }
-    this.evaluateSide();
-  }
-
-  /** Feed the shared pointer position (frame fraction) for the
-   * landscape deck-side decision. */
-  notePointer(x: number): void {
-    this.lastPointerX = x;
-    this.evaluateSide();
-  }
-
-  /** Report a stage drag starting or ending (deck-side busy input). */
-  setStageBusy(busy: boolean): void {
-    if (busy === this.stageBusy) return;
-    this.stageBusy = busy;
-    this.evaluateSide();
-  }
-
-  private readonly onLayerPointerDown = (event: PointerEvent): void => {
-    this.layerPointers.add(event.pointerId);
-    this.evaluateSide();
-  };
-
-  private readonly onLayerPointerUp = (event: PointerEvent): void => {
-    this.layerPointers.delete(event.pointerId);
-    this.evaluateSide();
-  };
-
-  /** Whether an operation is in flight: a stage drag, a finger on the
-   * deck, a held press-phase key, a touchpad drag, an active glide,
-   * or a sticky modifier still held or locked. */
-  private sideBusy(): boolean {
-    if (this.stageBusy || this.layerPointers.size > 0) return true;
-    if (this.buttonsHeld > 0 || this.padDrag || this.glideFrame !== 0) return true;
-    return (this.host?.modifierStates() ?? []).some((mod) => mod.state !== 'off');
-  }
-
-  /** Run one deck-side sample; on a switch, mirror the new side into
-   * the deck region. A pending switch re-arms a one-shot re-check so
-   * a parked pointer still completes its dwell. */
-  private evaluateSide(): void {
-    clearTimeout(this.sideTimer);
-    if (this.layoutMode !== 'landscape') return;
-    const next = this.sideDecider.sample({
-      x: this.lastPointerX,
-      busy: this.sideBusy(),
-      now: performance.now(),
-    });
-    if (next) this.applyDeckSide();
-    if (this.sideDecider.pending) {
-      this.sideTimer = window.setTimeout(() => this.evaluateSide(), 650);
-    }
-  }
-
-  private applyDeckSide(): void {
-    const deck = this.parentElement;
-    if (deck) deck.dataset.side = this.sideDecider.side;
   }
 
   /** Set the controlled host's platform. An open shortcut card is
@@ -300,7 +228,6 @@ export class ViewerKeyLayer extends HTMLElement {
   closeCard(): void {
     this.stopGlide();
     this.hideScrollTag();
-    this.layerPointers.clear();
     this.buttonsHeld = 0;
     this.padDrag = false;
     this.openCategory = null;
@@ -344,7 +271,6 @@ export class ViewerKeyLayer extends HTMLElement {
       case 'dragEnd':
         this.padDrag = false;
         host.pointerButton(1, 'up');
-        this.evaluateSide();
         return;
       case 'fingers':
         return;

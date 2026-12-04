@@ -10,12 +10,10 @@
      top of the band and cards open underneath it, tiling the band's
      width with compact keys and scrolling internally past the cap —
      nothing ever covers the picture and no key is ever cut off.
-   - Landscape phones: the viewer is a row — picture on one side,
-     deck as a full-height column on the other (its side follows the
-     pointer, see core/input/deck-side.ts; the key layer mirrors the
-     side into the deck's data-side). Cards sit beside the dock inside
-     the column and scroll internally rather than ever leaving the
-     visible height.
+   - Landscape phones: the viewer is a row — picture on the left,
+     deck as a full-height column fixed on the right. Cards sit
+     beside the dock inside the column and scroll internally rather
+     than ever leaving the visible height.
    Split layouts are gated to coarse pointers: with a fine pointer the
    key layer is hidden anyway and the deck must not take up space. */
 
@@ -179,15 +177,7 @@
       max-width: 46%;
       pointer-events: auto;
       background: var(--stage);
-    }
-    .deck[data-side='right'] {
       border-left: 1px solid var(--border-strong);
-    }
-    /* On the left the deck itself steps in front of the stage in the
-       row; the side is mirrored from the pointer by the key layer. */
-    .deck[data-side='left'] {
-      order: -1;
-      border-right: 1px solid var(--border-strong);
     }
     .deck ra-key-layer {
       position: relative;
@@ -201,18 +191,13 @@
          full width: nothing in the deck starts underneath it. */
       padding: 54px 10px 10px;
     }
-    /* The dock hugs the screen's outer edge, the card sits between
+    /* The dock hugs the screen's right edge, the card sits between
        the dock and the picture — the overlay arrangement, folded
        into the column. */
     .deck .kd-dock {
       position: static;
       flex: none;
-    }
-    .deck[data-side='right'] .kd-dock {
       order: 3;
-    }
-    .deck[data-side='left'] .kd-dock {
-      order: 1;
     }
     .deck .kd-card {
       position: static;

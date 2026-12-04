@@ -96,17 +96,12 @@ export class ViewerApp extends HTMLElement {
     this.controls = new ViewerControls(this, deps.session, deps.host, this.input, deps.keys);
     this.controls.update(false);
     this.stage.onGesture = (gesture) => {
-      // A stage press in flight freezes the landscape deck side: the
-      // deck never swaps sides mid-drag.
-      if (gesture.kind === 'down') this.keyLayer.setStageBusy(true);
-      else if (gesture.kind === 'up') this.keyLayer.setStageBusy(false);
       if (gesture.kind !== 'wheel' && gesture.x !== undefined && gesture.y !== undefined) {
         if (this.pointer.set(gesture.x, gesture.y, gesture.origin)) this.syncCursor();
       }
       this.input.gesture(gesture);
     };
     this.stage.onCancel = () => {
-      this.keyLayer.setStageBusy(false);
       this.releaseInput();
     };
     const pressButton = (button: 1 | 2 | 3, phase: 'down' | 'up') => {
@@ -401,12 +396,10 @@ export class ViewerApp extends HTMLElement {
     this.mascot.mode = centered ? 'center' : 'hidden';
   }
 
-  /** Push the shared pointer position to the stage's cursor overlay
-   * and to the key layer (the landscape deck follows the pointer). */
+  /** Push the shared pointer position to the stage's cursor overlay. */
   private syncCursor(): void {
     const { x, y } = this.pointer.position;
     this.stage.renderPointer(x, y, this.pointer.origin);
-    this.keyLayer.notePointer(x);
   }
 
   /** Derive the deck layout mode from the viewport (mirrors the
