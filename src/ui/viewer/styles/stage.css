@@ -44,6 +44,10 @@
   pointer-events: none;
   background-repeat: no-repeat;
   will-change: transform;
+  /* A tight dark halo follows the shape's own silhouette, so the
+     pointer stays findable on bright and busy desktops alike, not
+     just via its minimum size (see stage-cursor.ts). */
+  filter: drop-shadow(0 0 2px rgb(0 0 0 / 0.9)) drop-shadow(0 1px 2px rgb(0 0 0 / 0.45));
 }
 
 .overlay {
