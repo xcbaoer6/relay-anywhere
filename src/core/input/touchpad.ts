@@ -38,6 +38,11 @@ export const PAD_TWO_FINGER_TAP_MS = 300;
 export const PAD_SCROLL_PX_PER_STEP = 24;
 /** Release speed (px/ms) above which a scroll keeps its inertia. */
 export const PAD_INERTIA_MIN_SPEED = 0.08;
+/** Hard cap on the tracked scroll speed. Pointer events can arrive
+ * in a burst after a stall, which would otherwise inflate the
+ * release velocity (and the inertia travel) far past anything the
+ * fingers actually did. */
+export const PAD_SCROLL_MAX_SPEED = 3;
 /** Inertia velocity half-life while gliding out. */
 export const PAD_INERTIA_HALF_LIFE_MS = 170;
 const PAD_INERTIA_STOP_SPEED = 0.015;
@@ -146,6 +151,11 @@ export class TouchpadMachine {
       const dt = Math.max(1, t - this.lastMoveT);
       this.scrollVel.x = this.scrollVel.x * 0.5 + (cdx / dt) * 0.5;
       this.scrollVel.y = this.scrollVel.y * 0.5 + (cdy / dt) * 0.5;
+      const speed = Math.hypot(this.scrollVel.x, this.scrollVel.y);
+      if (speed > PAD_SCROLL_MAX_SPEED) {
+        this.scrollVel.x *= PAD_SCROLL_MAX_SPEED / speed;
+        this.scrollVel.y *= PAD_SCROLL_MAX_SPEED / speed;
+      }
       this.lastMoveT = t;
       return;
     }
