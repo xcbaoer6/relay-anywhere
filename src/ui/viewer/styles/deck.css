@@ -120,7 +120,10 @@
     .deck[data-side='right'] {
       border-left: 1px solid var(--border-strong);
     }
+    /* On the left the deck itself steps in front of the stage in the
+       row; the side is mirrored from the pointer by the key layer. */
     .deck[data-side='left'] {
+      order: -1;
       border-right: 1px solid var(--border-strong);
     }
     .deck ra-key-layer {
