@@ -11,7 +11,7 @@
     max-width: none;
     height: 46px;
   }
-  .viewer-topbar.is-tucked {
+  .viewer-topbar.is-balled {
     opacity: 0;
     transform: translateY(-10px) scale(0.97);
     pointer-events: none;

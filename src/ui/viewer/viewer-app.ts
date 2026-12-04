@@ -24,6 +24,7 @@ import { ViewerInputController } from './viewer-input.js';
 import { ViewerKeyLayer } from './key-layer.js';
 import { ViewerMascot } from './viewer-mascot.js';
 import { ViewerStage } from './viewer-stage.js';
+import { TopbarBall } from './topbar-ball.js';
 import shell from './viewer.html?raw';
 import inputControls from './input-controls.html?raw';
 
@@ -56,12 +57,15 @@ export class ViewerApp extends HTMLElement {
   private mascot: ViewerMascot | null = null;
   private frame = 'connecting';
   private prevFrame = '';
-  /** The top bar is either shown or tucked away. It starts shown;
-   * the idle clock tucks it (leaving the picture fully clear — no
-   * floating handle stays behind on the picture), and any activity
-   * brings it straight back via wake(). */
+  /** The top bar is either expanded or collapsed into its ball. It
+   * starts expanded; the moment the user operates (a touch on the
+   * picture or the deck) it collapses into the ball, a tap on the
+   * ball expands it again, and the next operation collapses it once
+   * more. The idle clock no longer touches the bar — it only drives
+   * the mascot and the banner offset. */
   private topbar!: HTMLElement;
-  private topCollapsed = false;
+  private ball!: TopbarBall;
+  private barBalled = false;
   /** Shared pointer position: stage gestures and the touch pads both write
    * here (core state); the stage overlay renders it from here. */
   private pointer = new PointerPosition();
@@ -171,7 +175,11 @@ export class ViewerApp extends HTMLElement {
       find(this, '.rotate-hint').classList.add('is-dismissed');
     });
     this.topbar = find(this, '.viewer-topbar');
-    this.applyBars();
+    const ball = find(this, 'ra-topbar-ball');
+    if (!(ball instanceof TopbarBall)) throw new Error('Top bar ball is unavailable');
+    this.ball = ball;
+    this.ball.onTap = () => this.setBalled(false);
+    this.applyBarState();
     this.bind();
     const decoder = deps.createDecoder(this.stage.canvas);
     if (!decoder) {
@@ -272,8 +280,17 @@ export class ViewerApp extends HTMLElement {
     for (const event of ['pointermove', 'pointerdown', 'keydown', 'click', 'focusin']) {
       this.addEventListener(event, this.wake, { passive: true });
     }
-    for (const popover of all(this, '[popover]')) popover.addEventListener('toggle', this.wake);
+    // Operating means touching the picture or the deck: the first
+    // such touch collapses the top bar into its ball. Touches on the
+    // bar itself (and on the ball) are not operations — the bar's own
+    // controls must stay usable while it is up, and the ball's tap is
+    // what brings the bar back.
+    const ballOnOperate = () => this.setBalled(true);
     const signal = this.lifecycle.signal;
+    this.stageEl.addEventListener('pointerdown', ballOnOperate, { signal });
+    this.stageEl.addEventListener('keydown', ballOnOperate, { signal });
+    find(this, '.deck').addEventListener('pointerdown', ballOnOperate, { signal });
+    for (const popover of all(this, '[popover]')) popover.addEventListener('toggle', this.wake);
     window.addEventListener('blur', () => this.releaseInput(), { signal });
     window.addEventListener(
       'pagehide',
@@ -315,20 +332,15 @@ export class ViewerApp extends HTMLElement {
     screen.orientation?.addEventListener('change', onFlipCandidate, { signal });
   }
 
-  /** Bars stay up long enough for a thumb to cross the whole screen and
-   * tap the far bar (field feedback: at 2 s they vanished mid-reach).
-   * Every pointer/key event in the app — toolbar touches included —
-   * re-arms this timer via wake(). */
+  /** The idle clock drives only the mascot and the banner offset
+   * (via is-idle); it never touches the top bar anymore — the bar's
+   * collapsed/expanded state belongs to the operation/ball cycle in
+   * setBalled(). Every pointer/key event in the app re-arms this
+   * timer via wake(). */
   private static readonly IDLE_HIDE_MS = 5000;
 
   private readonly wake = () => {
     this.viewer.classList.remove('is-idle');
-    // Any activity brings a tucked bar straight back; the idle clock
-    // below is the only thing that ever tucks it.
-    if (this.topCollapsed) {
-      this.topCollapsed = false;
-      this.applyBars();
-    }
     this.syncMascot();
     clearTimeout(this.idleTimer);
     if (this.viewer.dataset.state !== 'view' && this.viewer.dataset.state !== 'control') return;
@@ -337,24 +349,30 @@ export class ViewerApp extends HTMLElement {
       const active = document.activeElement;
       if (active instanceof HTMLElement && active.matches('.viewer-topbar :focus-visible')) return;
       this.viewer.classList.add('is-idle');
-      this.collapseAllBars();
       this.syncMascot();
     }, ViewerApp.IDLE_HIDE_MS);
   };
 
-  private applyBars(): void {
-    this.topbar.classList.toggle('is-tucked', this.topCollapsed);
+  private applyBarState(): void {
+    this.topbar.classList.toggle('is-balled', this.barBalled);
+    this.ball.hidden = !this.barBalled;
   }
 
-  private collapseAllBars(): void {
-    this.topCollapsed = true;
-    this.applyBars();
+  /** Collapse the bar into its ball (operating) or expand it back
+   * (ball tap). Collapsing only happens while a session is on screen
+   * — the ball never floats over the connecting/ended overlays. */
+  private setBalled(balled: boolean): void {
+    if (balled && this.frame !== 'view' && this.frame !== 'control' && this.frame !== 'taken')
+      return;
+    if (this.barBalled === balled) return;
+    this.barBalled = balled;
+    this.applyBarState();
   }
 
-  /** The initial bar state: top bar shown. */
+  /** The initial bar state: expanded, ball hidden. */
   private resetBars(): void {
-    this.topCollapsed = false;
-    this.applyBars();
+    this.barBalled = false;
+    this.applyBarState();
   }
 
   /** Restore the initial display state after an orientation flip:
@@ -366,15 +384,16 @@ export class ViewerApp extends HTMLElement {
     this.controls.closePanels();
     this.keyLayer.closeCard();
     this.resetBars();
+    this.ball.reset();
     this.syncMascot();
     this.wake();
   }
 
   /** The mascot belongs in the middle only while the session is
-   * connected, not taken over, and untouched (the same idle clock that
-   * hides the bars). Every other moment it is hidden outright — there
-   * is no parked corner badge, so nothing of it covers the picture
-   * while the user works. */
+   * connected, not taken over, and untouched (the idle clock).
+   * Every other moment it is hidden outright — there is no parked
+   * corner badge, so nothing of it covers the picture while the
+   * user works. */
   private syncMascot(): void {
     if (!this.mascot) return;
     const centered =
@@ -423,6 +442,12 @@ export class ViewerApp extends HTMLElement {
     }[state.status];
     this.frame = frame;
     this.viewer.dataset.state = frame;
+    // The ball belongs to live sessions only: any other frame (the
+    // connecting / ended / failed overlays) gets the full bar back.
+    if (frame !== 'view' && frame !== 'control' && frame !== 'taken' && this.barBalled) {
+      this.barBalled = false;
+      this.applyBarState();
+    }
     this.stage.canInput = state.status === 'controlling';
     this.stage.panEnabled = frame === 'view' || frame === 'control' || frame === 'taken';
     if (

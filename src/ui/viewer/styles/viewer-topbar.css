@@ -82,10 +82,10 @@
   border-radius: 1px;
   background: var(--border);
 }
-/* Tucked away by the idle clock (activity brings the bar straight
-   back): same exit motion the idle fade used, driven by the bar's
-   own state instead of is-idle. */
-.viewer-topbar.is-tucked {
+/* Collapsed into the ball (the user is operating; a tap on the ball
+   brings the bar back): same exit motion the idle fade used, driven
+   by the bar's own state instead of is-idle. */
+.viewer-topbar.is-balled {
   opacity: 0;
   transform: translate(-50%, -10px) scale(0.96);
   pointer-events: none;
