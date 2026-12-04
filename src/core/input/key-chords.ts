@@ -1,4 +1,4 @@
-// Named key chords for the special-keys panel (pure data + sequence plan).
+// Named key chords for the viewer's key surfaces (pure data + sequence plan).
 // planChord turns a chord into the ordered transitions to send: presses in
 // listed order, releases in reverse order. Keys already held (sticky
 // modifiers) are neither re-pressed nor released by the chord.
@@ -25,6 +25,13 @@ export const KEY_CHORDS: readonly KeyChord[] = [
   { id: 'alt-tab', label: 'Alt+Tab', codes: [k('AltLeft'), k('Tab')] },
   { id: 'ctrl-c', label: 'Ctrl+C', codes: [k('ControlLeft'), k('KeyC')] },
   { id: 'ctrl-v', label: 'Ctrl+V', codes: [k('ControlLeft'), k('KeyV')] },
+  { id: 'ctrl-x', label: 'Ctrl+X', codes: [k('ControlLeft'), k('KeyX')] },
+  { id: 'ctrl-z', label: 'Ctrl+Z', codes: [k('ControlLeft'), k('KeyZ')] },
+  { id: 'ctrl-y', label: 'Ctrl+Y', codes: [k('ControlLeft'), k('KeyY')] },
+  { id: 'ctrl-a', label: 'Ctrl+A', codes: [k('ControlLeft'), k('KeyA')] },
+  { id: 'ctrl-f', label: 'Ctrl+F', codes: [k('ControlLeft'), k('KeyF')] },
+  { id: 'ctrl-s', label: 'Ctrl+S', codes: [k('ControlLeft'), k('KeyS')] },
+  { id: 'super-l', label: 'Super+L', codes: [k('MetaLeft'), k('KeyL')] },
   {
     id: 'ctrl-shift-esc',
     label: 'Ctrl+Shift+Esc',
