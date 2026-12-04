@@ -5,11 +5,13 @@ html,
 body {
   margin: 0;
   height: 100%;
-  /* Pin the app to the small viewport: with plain 100% the height
-     tracks the mobile URL bar sliding in and out, and every
-     vertically centered container (empty states, bubbles) rides up
-     and down with it. svh never changes while the bar animates. */
+  /* Size the app to the actually visible viewport: with plain 100%
+     the height can include area hidden under mobile browser chrome,
+     and content laid out against it gets clipped by the browser's
+     own bars. dvh tracks the visible height as the chrome shows and
+     hides; svh stays as the fallback for engines without dvh. */
   height: 100svh;
+  height: 100dvh;
 }
 html {
   /* Kills double-tap zoom at page level; elements that need raw touch
