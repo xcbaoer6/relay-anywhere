@@ -10,8 +10,22 @@
 # and prints the watch link, the MCP endpoint, the token and a
 # ready-to-paste agent configuration.
 #
-# Usage:  ./install.sh
+# Usage:  ./install.sh [--auto-update]
+#         ./install.sh --update
 # Re-running is safe: every step is idempotent.
+#
+# --update       Update an existing install to the latest release tag:
+#                rebuilds the bridge, restarts the service, verifies
+#                the health endpoint reports the new version, and
+#                rolls back to the previous build on any failure.
+#                Must run from the git clone the install came from.
+# --auto-update  Additionally register a daily systemd timer that
+#                runs --update unattended. Off by default: a tool
+#                that can operate a desktop should not silently
+#                replace itself; the bridge instead tells the
+#                connected agent when an update exists, and the
+#                agent asks its user. Opt in only if you want the
+#                magpie-style hands-free path.
 #
 # Platform note: Linux is the verified target. macOS and Windows hosts
 # are not yet verified for the fused MCP setup.
@@ -36,6 +50,16 @@ SERVICE_NAME="relay-mcp-bridge"
 say()  { printf '\n== %s ==\n' "$*"; }
 info() { printf '  %s\n' "$*"; }
 die()  { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+
+MODE="install"
+AUTO_UPDATE=0
+for arg in "$@"; do
+  case "$arg" in
+    --update) MODE="update" ;;
+    --auto-update) AUTO_UPDATE=1 ;;
+    *) die "unknown argument: $arg (expected --update or --auto-update)" ;;
+  esac
+done
 
 SUDO=""
 if [ "$(id -u)" -ne 0 ]; then
@@ -78,6 +102,79 @@ else
 fi
 export PATH="$NODE_BIN_DIR:$PATH"
 info "Using node $(node -v) from $NODE_BIN_DIR"
+
+# ------------------------------------------------------------ Update mode
+# Rebuild the bridge from the latest release tag, restart the service,
+# verify the health endpoint reports the new version; roll back to the
+# previous build on any failure. Tokens and state are never touched.
+if [ "$MODE" = "update" ]; then
+  say "Updating relay-anywhere"
+  [ -d "$SCRIPT_DIR/.git" ] || die "--update must run from the git clone of the repository (this script's directory is not one)"
+  [ -f "$BRIDGE_DIR/package.json" ] || die "no existing bridge install at $BRIDGE_DIR; run ./install.sh first"
+  CUR_VER="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$BRIDGE_DIR/package.json" | head -1)"
+  [ -n "$CUR_VER" ] || die "cannot read the installed bridge version from $BRIDGE_DIR/package.json"
+  git -C "$SCRIPT_DIR" fetch --tags --quiet origin || die "git fetch failed; cannot learn the latest release"
+  LATEST_TAG="$(git -C "$SCRIPT_DIR" tag -l 'v*' | sort -V | tail -1)"
+  [ -n "$LATEST_TAG" ] || die "no release tags found in this clone"
+  LATEST_VER="${LATEST_TAG#v}"
+  info "installed: $CUR_VER — latest release: $LATEST_VER"
+  if [ "$CUR_VER" = "$LATEST_VER" ]; then
+    info "already at the latest release; nothing to do"
+    exit 0
+  fi
+
+  PREV_DIR="$INSTALL_DIR/mcp-bridge.prev"
+  say "Backing up the current bridge to $PREV_DIR"
+  $SUDO rm -rf "$PREV_DIR"
+  $SUDO cp -a "$BRIDGE_DIR" "$PREV_DIR"
+
+  restart_bridge() {
+    if command -v systemctl >/dev/null 2>&1; then
+      $SUDO systemctl restart "$SERVICE_NAME" || true
+    else
+      pkill -f "$BRIDGE_DIR/dist/server.js" || true
+      sleep 1
+      RELAY_MCP_PORT="$MCP_PORT" nohup "$NODE_BIN_DIR/node" "$BRIDGE_DIR/dist/server.js" \
+        > "$STATE_DIR/bridge.log" 2>&1 &
+    fi
+  }
+  health_version() {
+    curl -fsS "http://127.0.0.1:${MCP_PORT}/health" 2>/dev/null \
+      | sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' | head -1
+  }
+
+  UPDATE_OK=0
+  (
+    set -e
+    git -C "$SCRIPT_DIR" checkout --quiet "$LATEST_TAG"
+    $SUDO tar -cf - -C "$SCRIPT_DIR/mcp" --exclude=node_modules --exclude=dist . | $SUDO tar -xf - -C "$BRIDGE_DIR"
+    cd "$BRIDGE_DIR"
+    $SUDO env PATH="$PATH" npm install --no-audit --no-fund
+    $SUDO env PATH="$PATH" npm run build
+    $SUDO env PATH="$PATH" npm prune --omit=dev --no-audit --no-fund
+  ) && UPDATE_OK=1
+
+  if [ "$UPDATE_OK" -eq 1 ]; then
+    restart_bridge
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+      [ "$(health_version)" = "$LATEST_VER" ] && break
+      sleep 1
+    done
+    [ "$(health_version)" = "$LATEST_VER" ] || UPDATE_OK=0
+  fi
+
+  if [ "$UPDATE_OK" -ne 1 ]; then
+    say "Update failed — rolling back to $CUR_VER"
+    $SUDO rm -rf "$BRIDGE_DIR"
+    $SUDO mv "$PREV_DIR" "$BRIDGE_DIR"
+    restart_bridge
+    die "update to $LATEST_VER failed and was rolled back; the previous version is running"
+  fi
+
+  say "Updated to relay-anywhere $LATEST_VER"
+  info "previous build kept at $PREV_DIR"
+  exit 0
+fi
 
 # ------------------------------------------------------- Global CLI tools
 say "Installing screen-relay@${SCREEN_RELAY_VERSION} and agent-desktop@${AGENT_DESKTOP_VERSION}"
@@ -151,6 +248,42 @@ else
   info "systemd not found; starting the bridge in the background instead"
   RELAY_MCP_PORT="$MCP_PORT" nohup "$NODE_BIN_DIR/node" "$BRIDGE_DIR/dist/server.js" \
     > "$STATE_DIR/bridge.log" 2>&1 &
+fi
+
+# ------------------------------------------- Auto-update timer (opt-in)
+if [ "$AUTO_UPDATE" -eq 1 ]; then
+  say "Registering the daily auto-update timer"
+  if ! command -v systemctl >/dev/null 2>&1; then
+    info "no systemd; auto-update timer skipped (run ./install.sh --update manually)"
+  elif [ ! -d "$SCRIPT_DIR/.git" ]; then
+    info "this script is not running from a git clone; auto-update timer skipped (it needs a persistent clone to update from)"
+  else
+    $SUDO tee "/etc/systemd/system/relay-anywhere-update.service" >/dev/null <<EOF
+[Unit]
+Description=relay-anywhere auto-update
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=$SCRIPT_DIR/install.sh --update
+EOF
+    $SUDO tee "/etc/systemd/system/relay-anywhere-update.timer" >/dev/null <<EOF
+[Unit]
+Description=Daily relay-anywhere auto-update
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=2h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+    $SUDO systemctl daemon-reload
+    $SUDO systemctl enable --now relay-anywhere-update.timer
+    info "auto-update on: relay-anywhere-update.timer (disable with: systemctl disable --now relay-anywhere-update.timer)"
+  fi
 fi
 
 # --------------------------------------------------------------- Self-check
