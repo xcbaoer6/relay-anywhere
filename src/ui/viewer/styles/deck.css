@@ -169,12 +169,13 @@
       flex: 1 1 auto;
       min-width: 0;
     }
+    /* The deck is a slim fixed column: a fifth of the width, half
+       what the pre-slim layout took, so the picture gets the room. */
     .deck {
       position: static;
       z-index: auto;
-      flex: none;
+      flex: 0 0 20%;
       height: 100%;
-      max-width: 46%;
       pointer-events: auto;
       background: var(--stage);
       border-left: 1px solid var(--border-strong);
@@ -202,9 +203,33 @@
     .deck .kd-card {
       position: static;
       order: 2;
-      max-width: 320px;
-      max-height: calc(100cqh - 72px);
+      flex: 1 1 auto;
+      min-width: 0;
+      max-width: none;
+      height: 100%;
+      max-height: none;
+      display: flex;
+      flex-direction: column;
       overflow-y: auto;
+    }
+    .deck .kd-card[hidden] {
+      display: none;
+    }
+    /* Two keys per row in the slim column, whatever column count the
+       card's spec carries elsewhere; the grid takes the card's
+       leftover height and its rows stretch evenly, so the buttons
+       fill the column instead of stacking at natural size over
+       empty space. Wide keys still span the whole row. */
+    .deck .kd-card .kd-card__grid {
+      flex: 1 0 auto;
+      width: auto;
+      margin-inline: 0;
+      grid-template-columns: repeat(2, 1fr);
+      grid-auto-rows: 1fr;
+    }
+    .deck .kd-card__grid .kd-key {
+      width: auto;
+      height: auto;
     }
     .deck .kd-grip {
       display: none;
@@ -216,6 +241,7 @@
        short landscape band; what still does not fit scrolls inside
        the card, never off the screen. */
     .deck .kd-touchpad {
+      flex: none;
       height: 88px;
     }
     .deck .kd-scroll-tag {
