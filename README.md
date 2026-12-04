@@ -49,10 +49,11 @@ the same desktop you watch in the browser:
   before updating — nothing replaces itself silently. On your yes,
   `./install.sh --update` rebuilds, restarts, health-checks and rolls
   back on failure. Prefer hands-free? `./install.sh --auto-update`
-  registers a daily timer — and even then the update is planned at
-  least 24 hours ahead and announced through your agent first, so it
-  never lands unannounced. An update restarts only the bridge;
-  watching the desktop in a browser is not interrupted.
+  registers a timer that checks every 10 minutes — and even then an
+  update only installs at the first idle moment, never while the
+  desktop is in use, and your agent can tell you one is waiting. An
+  update restarts only the bridge; watching the desktop in a browser
+  is not interrupted.
 
 The verified paths now are:
 

@@ -11,6 +11,8 @@
 //   relay-anywhere-mcp-bridge token revoke <id-or-name>
 
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -79,6 +81,24 @@ async function main(): Promise<void> {
     updates: new UpdateChecker(config.stateDir),
   };
   deps.gate = new ControlGate(deps.relay);
+  // Persist the control state in the state dir on every change (and
+  // once at startup): the installer's automatic mode reads
+  // control-state.json to apply an update only while the desktop is
+  // idle, never in the middle of a session.
+  const persistControlState = (): void => {
+    try {
+      mkdirSync(config.stateDir, { recursive: true });
+      writeFileSync(
+        join(config.stateDir, "control-state.json"),
+        JSON.stringify({ state: deps.gate.status().state, updatedAtMs: Date.now() }),
+        "utf8",
+      );
+    } catch {
+      // Best effort: a read-only state dir must not break the bridge.
+    }
+  };
+  deps.gate.onChange = persistControlState;
+  persistControlState();
 
   const transports = new Map<string, StreamableHTTPServerTransport>();
 

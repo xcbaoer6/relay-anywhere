@@ -16,13 +16,25 @@ export type ControlState = "free" | "agent" | "human";
 export class ControlGate {
   private state: ControlState = "free";
   private ownerName: string | null = null;
+  /** Called after every state change; the composition root persists
+   * the state so the installer can tell whether the desktop is busy
+   * before applying an automatic update. */
+  onChange: (() => void) | null = null;
 
   constructor(private readonly relay: RelaySessionAdapter) {}
 
+  /** Move to a new state, notifying the listener when anything
+   * actually changed. Every mutation goes through here. */
+  private transition(state: ControlState, owner: string | null): void {
+    if (this.state === state && this.ownerName === owner) return;
+    this.state = state;
+    this.ownerName = owner;
+    this.onChange?.();
+  }
+
   status(): { state: ControlState; owner: string | null } {
     if (this.state === "agent" && !this.relay.connected) {
-      this.state = "human";
-      this.ownerName = null;
+      this.transition("human", null);
     }
     return { state: this.state, owner: this.ownerName };
   }
@@ -34,12 +46,11 @@ export class ControlGate {
     }
     try {
       const surface = await this.relay.openControl();
-      this.state = "agent";
-      this.ownerName = agentName;
+      this.transition("agent", agentName);
       return surface;
     } catch (error) {
       if (relayReason(error) === "busy") {
-        this.state = "human";
+        this.transition("human", this.ownerName);
         const taken = new Error("another controller holds the desktop");
         taken.name = "HumanHasControl";
         throw taken;
@@ -50,8 +61,7 @@ export class ControlGate {
 
   release(): void {
     this.relay.closeControl();
-    if (this.state === "agent") this.state = "free";
-    this.ownerName = null;
+    this.transition(this.state === "agent" ? "free" : this.state, null);
   }
 
   /**
@@ -77,8 +87,7 @@ export class ControlGate {
       await this.relay.screenshot();
     } catch (error) {
       if (relayReason(error) === "control_taken") {
-        this.state = "human";
-        this.ownerName = null;
+        this.transition("human", null);
         const err = new Error("a human took control of the desktop; your control session has ended");
         err.name = "HumanHasControl";
         throw err;
@@ -92,8 +101,7 @@ export class ControlGate {
     if (error instanceof Error && error.name === "HumanHasControl") return "HUMAN_HAS_CONTROL";
     if (error instanceof Error && error.name === "NoControl") return "NO_CONTROL";
     if (relayReason(error) === "control_taken") {
-      this.state = "human";
-      this.ownerName = null;
+      this.transition("human", null);
       return "HUMAN_HAS_CONTROL";
     }
     if (relayReason(error) === "busy") return "HUMAN_HAS_CONTROL";

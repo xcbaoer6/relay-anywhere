@@ -4,17 +4,18 @@
 // Checks are rare (at most once per 24 hours), cached on disk in the
 // state dir so a restart does not re-check, and fail silent: any
 // network or parse error keeps the last known answer and never
-// blocks or breaks a tool call. The checker only reads and plans;
+// blocks or breaks a tool call. The checker only reads and reports;
 // updating is a separate action (see the guide's Updates section).
 //
 // When the user has opted into automatic updates (an
 // `auto-update.enabled` flag file in the state dir, created by
-// `install.sh --auto-update`), discovering a new release does not
-// update anything on the spot: the checker records a plan in
-// `update-schedule.json` at least AUTO_UPDATE_DELAY_MS ahead, so the
-// connected agent can warn the user before the installer acts on it.
+// `install.sh --auto-update`), a discovered release is reported as
+// pending: the installer's timer installs it at the first moment
+// the desktop is idle, never in the middle of a session. There is
+// no schedule and no waiting period — this status is the report,
+// the timer is the actor.
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { VERSION } from "./version.js";
 
@@ -31,13 +32,13 @@ export interface UpdateStatus {
   notes: string | null;
   /** ISO timestamp of the last successful check, or null. */
   checkedAt: string | null;
-  /** Automatic-update opt-in state and, when planned, the scheduled update. */
+  /** Automatic-update opt-in state and what it is waiting to install. */
   autoUpdate: {
     enabled: boolean;
-    /** Version the automatic update will move to, when one is planned. */
-    scheduledVersion: string | null;
-    /** ISO timestamp before which the automatic update will not run. */
-    scheduledFor: string | null;
+    /** Version the automatic update will install at the first idle moment, when one is pending. */
+    pendingVersion: string | null;
+    /** True when a version is pending and only waiting for the desktop to go idle. */
+    waitingIdle: boolean;
   };
 }
 
@@ -50,22 +51,13 @@ const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const STALE_RETRY_MS = 5 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 5000;
 const CACHE_FILE = "update-check.json";
-const SCHEDULE_FILE = "update-schedule.json";
 const AUTO_FLAG_FILE = "auto-update.enabled";
-/** Minimum warning window between planning an automatic update and running it. */
-export const AUTO_UPDATE_DELAY_MS = 24 * 60 * 60 * 1000;
 
 interface CacheFile {
   checkedAtMs: number;
   latest: string;
   releaseUrl: string | null;
   notes: string | null;
-}
-
-interface ScheduleFile {
-  version: string;
-  releaseUrl: string | null;
-  scheduledForMs: number;
 }
 
 /**
@@ -114,8 +106,13 @@ export class UpdateChecker {
     }
   }
 
-  /** Best-known update status; refreshes from GitHub when the cache is stale. Never throws. */
-  async status(): Promise<UpdateStatus> {
+  /**
+   * Best-known update status; refreshes from GitHub when the cache is
+   * stale. Never throws. `idle` says whether the desktop currently
+   * has no control session: a pending automatic update reports
+   * waitingIdle until it is true.
+   */
+  async status(idle: boolean): Promise<UpdateStatus> {
     const now = Date.now();
     const provablyStale = this.cache !== null && isNewerVersion(VERSION, this.cache.latest);
     const fresh = this.cache !== null && !provablyStale && now - this.cache.checkedAtMs < CHECK_INTERVAL_MS;
@@ -125,7 +122,7 @@ export class UpdateChecker {
     }
     const updateAvailable = this.cache !== null && isNewerVersion(this.cache.latest, VERSION);
     const autoEnabled = existsSync(join(this.stateDir, AUTO_FLAG_FILE));
-    const schedule = this.syncSchedule(now, updateAvailable && autoEnabled);
+    const pendingVersion = autoEnabled && updateAvailable && this.cache ? this.cache.latest : null;
     return {
       current: VERSION,
       latest: this.cache?.latest ?? null,
@@ -135,51 +132,10 @@ export class UpdateChecker {
       checkedAt: this.cache ? new Date(this.cache.checkedAtMs).toISOString() : null,
       autoUpdate: {
         enabled: autoEnabled,
-        scheduledVersion: schedule?.version ?? null,
-        scheduledFor: schedule ? new Date(schedule.scheduledForMs).toISOString() : null,
+        pendingVersion,
+        waitingIdle: pendingVersion !== null && !idle,
       },
     };
-  }
-
-  /**
-   * Keep the automatic-update plan in step with what is known:
-   * plan when a newer release exists and auto-update is on; drop the
-   * plan when it no longer points past the running version.
-   */
-  private syncSchedule(now: number, shouldPlan: boolean): ScheduleFile | null {
-    const path = join(this.stateDir, SCHEDULE_FILE);
-    let existing: ScheduleFile | null = null;
-    try {
-      const parsed = JSON.parse(readFileSync(path, "utf8")) as ScheduleFile;
-      if (typeof parsed?.version === "string" && typeof parsed?.scheduledForMs === "number") {
-        existing = parsed;
-      }
-    } catch {
-      // No plan on disk.
-    }
-    if (existing && !isNewerVersion(existing.version, VERSION)) {
-      try {
-        rmSync(path, { force: true });
-      } catch {
-        // Read-only state dir: a stale plan file is harmless; the
-        // installer compares versions before acting.
-      }
-      existing = null;
-    }
-    if (shouldPlan && this.cache && (!existing || existing.version !== this.cache.latest)) {
-      existing = {
-        version: this.cache.latest,
-        releaseUrl: this.cache.releaseUrl,
-        scheduledForMs: now + AUTO_UPDATE_DELAY_MS,
-      };
-      try {
-        mkdirSync(this.stateDir, { recursive: true });
-        writeFileSync(path, JSON.stringify(existing), "utf8");
-      } catch {
-        // As above: planning is best-effort, never a hard failure.
-      }
-    }
-    return existing;
   }
 
   private async refresh(now: number): Promise<void> {

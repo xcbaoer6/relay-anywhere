@@ -73,15 +73,16 @@ export function registerCoreTools(server: McpServer, deps: ToolDeps, agentName: 
     async () => {
       try {
         const info = await deps.sessions.get();
+        const control = deps.gate.status();
         return textResult({
           name: info.name,
           state: info.state,
           running: info.running,
           resolution: info.resolution,
           viewerUrl: info.publicUrl,
-          control: deps.gate.status(),
+          control,
           version: VERSION,
-          update: await deps.updates.status(),
+          update: await deps.updates.status(control.state === "free"),
         });
       } catch (error) {
         return mapError(deps, error);

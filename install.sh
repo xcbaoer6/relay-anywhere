@@ -19,20 +19,21 @@
 #                the health endpoint reports the new version, and
 #                rolls back to the previous build on any failure.
 #                Must run from the git clone the install came from.
-# --auto         With --update: run only when the bridge's planned
-#                automatic update is due. The bridge plans an update
-#                at least 24 hours ahead (update-schedule.json in the
-#                state dir) so the connected agent can warn the user
-#                first; this is the mode the auto-update timer uses.
-#                Without --auto, --update acts immediately — the mode
-#                for a user who just said yes.
+# --auto         With --update: the automatic mode the auto-update
+#                timer runs. Acts only when a newer release exists
+#                AND the desktop is idle (the bridge persists its
+#                control state in the state dir; an update never
+#                lands in the middle of a session). Busy or already
+#                current is a successful no-op; the next timer round
+#                retries. Without --auto, --update acts immediately —
+#                the mode for a user who just said yes.
 # --auto-update  Opt into automatic updates: sets the bridge's
-#                auto-update flag and registers a daily systemd timer
-#                that runs `--update --auto`. Off by default: a tool
-#                that can operate a desktop should not silently
-#                replace itself; by default the bridge instead tells
-#                the connected agent when an update exists, and the
-#                agent asks its user.
+#                auto-update flag and registers a systemd timer that
+#                runs `--update --auto` every 10 minutes. Off by
+#                default: a tool that can operate a desktop should
+#                not silently replace itself; by default the bridge
+#                instead tells the connected agent when an update
+#                exists, and the agent asks its user.
 #
 # Platform note: Linux is the verified target. macOS and Windows hosts
 # are not yet verified for the fused MCP setup.
@@ -112,25 +113,41 @@ fi
 export PATH="$NODE_BIN_DIR:$PATH"
 info "Using node $(node -v) from $NODE_BIN_DIR"
 
+# Is $1 a newer relay-anywhere version than $2? Versions are x.y.z
+# with an optional _N respin suffix that counts as a further
+# increment of the same x.y.z; sort -V orders them that way
+# (0.3.0_2 > 0.3.0_1 > 0.2.2). Mirrors isNewerVersion in the bridge.
+version_newer() {
+  [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | tail -1)" = "$1" ]
+}
+
+# Is someone operating the desktop through the bridge right now?
+# The bridge persists its control state (control-state.json in the
+# state dir) on every change. A bridge that does not answer its
+# health endpoint cannot be interrupted, so it counts as idle; a
+# bridge that answers but has reported no free state is treated as
+# busy — unknown never interrupts.
+bridge_busy() {
+  curl -fsS "http://127.0.0.1:${MCP_PORT}/health" >/dev/null 2>&1 || return 1
+  local state=""
+  if [ -f "$STATE_DIR/control-state.json" ]; then
+    state="$(sed -n 's/.*"state": *"\([a-z]*\)".*/\1/p' "$STATE_DIR/control-state.json" | head -1)"
+  fi
+  [ "$state" = "free" ] && return 1
+  return 0
+}
+
 # ------------------------------------------------------------ Update mode
 # Rebuild the bridge from the latest release tag, restart the service,
 # verify the health endpoint reports the new version; roll back to the
 # previous build on any failure. Tokens and state are never touched.
 if [ "$MODE" = "update" ]; then
   say "Updating relay-anywhere"
-  SCHEDULE_FILE="$STATE_DIR/update-schedule.json"
-  if [ "$UPDATE_AUTO" -eq 1 ]; then
-    # Automatic mode acts only on a due plan, so the user always gets
-    # the bridge's advance warning first. No plan (or not yet due) is
-    # a successful no-op, never an error.
-    [ -f "$SCHEDULE_FILE" ] || { info "no automatic update is planned; nothing to do"; exit 0; }
-    SCHED_FOR="$(sed -n 's/.*"scheduledForMs": *\([0-9]*\).*/\1/p' "$SCHEDULE_FILE" | head -1)"
-    NOW_MS="$(( $(date +%s) * 1000 ))"
-    if [ -n "$SCHED_FOR" ] && [ "$NOW_MS" -lt "$SCHED_FOR" ]; then
-      info "an automatic update is planned for $(date -d "@$(( SCHED_FOR / 1000 ))" '+%Y-%m-%d %H:%M' 2>/dev/null || echo "later"); not due yet"
-      exit 0
-    fi
-    info "the planned automatic update is due; proceeding"
+  # Retired with the plan-based auto-update: no longer read anywhere.
+  rm -f "$STATE_DIR/update-schedule.json"
+  if [ "$UPDATE_AUTO" -eq 1 ] && [ ! -f "$STATE_DIR/auto-update.enabled" ]; then
+    info "automatic updates are not enabled on this host; nothing to do"
+    exit 0
   fi
   [ -d "$SCRIPT_DIR/.git" ] || die "--update must run from the git clone of the repository (this script's directory is not one)"
   [ -f "$BRIDGE_DIR/package.json" ] || die "no existing bridge install at $BRIDGE_DIR; run ./install.sh first"
@@ -144,6 +161,20 @@ if [ "$MODE" = "update" ]; then
   if [ "$CUR_VER" = "$LATEST_VER" ]; then
     info "already at the latest release; nothing to do"
     exit 0
+  fi
+  if [ "$UPDATE_AUTO" -eq 1 ]; then
+    # Automatic mode: only a strictly newer release counts, and only
+    # an idle desktop gets updated. Anything else is a no-op the
+    # next timer round retries.
+    if ! version_newer "$LATEST_VER" "$CUR_VER"; then
+      info "no release newer than the installed $CUR_VER; nothing to do"
+      exit 0
+    fi
+    if bridge_busy; then
+      info "update to $LATEST_VER is ready but the desktop is in use; the next timer round will retry"
+      exit 0
+    fi
+    info "desktop is idle; applying the automatic update to $LATEST_VER"
   fi
 
   PREV_DIR="$INSTALL_DIR/mcp-bridge.prev"
@@ -196,7 +227,6 @@ if [ "$MODE" = "update" ]; then
 
   say "Updated to relay-anywhere $LATEST_VER"
   info "previous build kept at $PREV_DIR"
-  [ "$UPDATE_AUTO" -eq 1 ] && rm -f "$SCHEDULE_FILE" || true
   exit 0
 fi
 
@@ -276,7 +306,7 @@ fi
 
 # ------------------------------------------- Auto-update timer (opt-in)
 if [ "$AUTO_UPDATE" -eq 1 ]; then
-  say "Registering the daily auto-update timer"
+  say "Registering the auto-update timer (every 10 minutes)"
   if ! command -v systemctl >/dev/null 2>&1; then
     info "no systemd; auto-update timer skipped (run ./install.sh --update manually)"
   elif [ ! -d "$SCRIPT_DIR/.git" ]; then
@@ -284,6 +314,7 @@ if [ "$AUTO_UPDATE" -eq 1 ]; then
   else
     mkdir -p "$STATE_DIR"
     : > "$STATE_DIR/auto-update.enabled"
+    rm -f "$STATE_DIR/update-schedule.json"
     $SUDO tee "/etc/systemd/system/relay-anywhere-update.service" >/dev/null <<EOF
 [Unit]
 Description=relay-anywhere auto-update
@@ -296,19 +327,18 @@ ExecStart=$SCRIPT_DIR/install.sh --update --auto
 EOF
     $SUDO tee "/etc/systemd/system/relay-anywhere-update.timer" >/dev/null <<EOF
 [Unit]
-Description=Daily relay-anywhere auto-update
+Description=relay-anywhere auto-update check (every 10 minutes)
 
 [Timer]
-OnCalendar=daily
-RandomizedDelaySec=2h
-Persistent=true
+OnBootSec=2min
+OnUnitActiveSec=10min
 
 [Install]
 WantedBy=timers.target
 EOF
     $SUDO systemctl daemon-reload
     $SUDO systemctl enable --now relay-anywhere-update.timer
-    info "auto-update on: new releases are announced at least 24 hours ahead, then installed by relay-anywhere-update.timer"
+    info "auto-update on: the timer checks every 10 minutes and installs new releases at the first idle moment, never while the desktop is in use"
     info "turn it off with: systemctl disable --now relay-anywhere-update.timer, and remove $STATE_DIR/auto-update.enabled"
   fi
 fi
