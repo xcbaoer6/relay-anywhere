@@ -85,9 +85,15 @@ export class ViewerKeyLayer extends HTMLElement {
       <ra-modifier-held-bar class="kd-held"></ra-modifier-held-bar>
       <ra-key-dock class="kd-dock"></ra-key-dock>
       <ra-key-card class="kd-card" hidden></ra-key-card>`;
-    this.dock = this.querySelector('ra-key-dock') as ViewerKeyDock;
-    this.card = this.querySelector('ra-key-card') as ViewerKeyCard;
-    this.heldBar = this.querySelector('ra-modifier-held-bar') as ViewerHeldBar;
+    const dock = this.querySelector('ra-key-dock');
+    if (!(dock instanceof ViewerKeyDock)) throw new Error('Key dock is unavailable');
+    this.dock = dock;
+    const card = this.querySelector('ra-key-card');
+    if (!(card instanceof ViewerKeyCard)) throw new Error('Key card is unavailable');
+    this.card = card;
+    const heldBar = this.querySelector('ra-modifier-held-bar');
+    if (!(heldBar instanceof ViewerHeldBar)) throw new Error('Held-modifier bar is unavailable');
+    this.heldBar = heldBar;
     this.dock.onCategory = (category) => this.toggleCategory(category);
     this.dock.onSideChange = () => {
       if (this.openCategory) this.positionCard();
