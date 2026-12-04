@@ -48,14 +48,6 @@ export class ViewerEnhance {
     this.policy.setRequested(this.tier);
   }
 
-  get srAvailable(): boolean {
-    return this.enhancer.srAvailable;
-  }
-
-  get srUnavailableReason(): string | null {
-    return this.enhancer.srUnavailableReason;
-  }
-
   start(): void {
     this.stage.attachEnhancer(this.enhancer.element);
     this.stage.setEnhanceActive(this.tier !== 'off' && this.hooks.active());
@@ -68,17 +60,11 @@ export class ViewerEnhance {
     this.applyTier(tier, true);
   }
 
-  /**
-   * Brave renders the SR pass as a black frame, so there the top tier
-   * is not offered: an 'sr' request runs as 'sharpen' instead. The
-   * stored preference is left untouched — the clamp is re-applied on
-   * every load in that browser, and other browsers keep the choice.
-   */
-  clampSrToSharpen(): void {
-    if (this.tier === 'sr') this.applyTier('sharpen', false);
-  }
-
   private applyTier(tier: EnhanceTier, persist: boolean): void {
+    // Only 'off' （流畅） is offered (owner decision 2026-12-04): any
+    // request for a disabled tier collapses to 'off' here, so no caller
+    // can engage the enhancement pipeline anymore.
+    if (tier !== 'off') tier = 'off';
     if (tier === this.tier) return;
     (this as { tier: EnhanceTier }).tier = tier;
     if (persist) this.preference.write(tier);
