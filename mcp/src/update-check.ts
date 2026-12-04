@@ -68,16 +68,22 @@ interface ScheduleFile {
   scheduledForMs: number;
 }
 
-/** Strict x.y.z comparison: is `latest` a newer version than `current`? */
+/**
+ * Version comparison: is `latest` a newer version than `current`?
+ * Versions are x.y.z with an optional `_N` respin suffix; the suffix
+ * counts as a further increment of the same x.y.z and compares
+ * numerically, so 0.3.0_2 > 0.3.0_1 > 0.3.0 > 0.2.2. A version with
+ * no suffix sorts as suffix 0. Unparseable input is never newer.
+ */
 export function isNewerVersion(latest: string, current: string): boolean {
   const parse = (v: string): number[] | null => {
-    const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(v.trim());
-    return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+    const m = /^v?(\d+)\.(\d+)\.(\d+)(?:_(\d+))?$/.exec(v.trim());
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 0 : Number(m[4])] : null;
   };
   const a = parse(latest);
   const b = parse(current);
   if (!a || !b) return false;
-  for (let i = 0; i < 3; i += 1) {
+  for (let i = 0; i < 4; i += 1) {
     if (a[i] !== b[i]) return a[i] > b[i];
   }
   return false;
