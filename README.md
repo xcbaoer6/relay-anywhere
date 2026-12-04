@@ -16,7 +16,7 @@ browser entry point, no per-platform client apps.
 
 ## Status
 
-**v0.3.0_1 is released** — the viewer control-layer update: a rebuilt
+**v0.3.0_2 is released** — the viewer control-layer update: a rebuilt
 on-screen key layer, a touchpad in the mouse card, and shortcuts that
 follow the host platform. It builds on v0.2.2; the MCP bridge described
 below carries over unchanged.
@@ -65,7 +65,7 @@ The verified paths now are:
 
 Both paths were exercised end to end against a real screen-relay engine
 through a public tunnel address for this release; see the
-[v0.3.0_1 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.3.0_1)
+[v0.3.0_2 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.3.0_2)
 for what is included and the known limitations, stated plainly.
 
 ## Quick start — working in about 10 minutes
