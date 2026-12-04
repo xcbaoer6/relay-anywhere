@@ -193,6 +193,14 @@ ra-key-layer > * {
   width: fit-content;
   margin-inline: auto;
 }
+/* The letter pad at full cap size is wider than a portrait phone has
+   beside the dock (74 px offset): cap the card at the space actually
+   available so it never hangs off the far edge — the pad keys then
+   shrink evenly (see .kd-card__pad .kd-key) instead of the first
+   column landing outside the screen. */
+.kd-card:has(.kd-card__pad) {
+  max-width: calc(100% - 82px);
+}
 /* Letter pad (modifier card): QWERTY rows of small glyph keys under
    the modifier grid. Rows are centred like a real keyboard's stagger;
    keys keep their cap width until the card itself runs out of room,
