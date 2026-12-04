@@ -276,6 +276,10 @@ screen-relay protocol and interoperates with upstream screen-relay, which is
 licensed under Apache-2.0 by Vercel Labs. This project is not affiliated with
 or endorsed by Vercel.
 
+## Hosting
+
+[Hosted on CubePath](https://cubepath.com/?utm_source=open-source&utm_medium=referral&utm_campaign=hosted-on-cubepath)
+
 ## License — AGPLv3 + dual licensing
 
 relay-anywhere is Copyright (C) 2026 Sift Bao (xcbaoer6).
