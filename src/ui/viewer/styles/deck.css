@@ -4,9 +4,12 @@
      the viewer and the key layer floats over the picture exactly as
      it always did (key-dock.css geometry applies untouched).
    - Portrait phones: the viewer is a column — picture on top, deck
-     as its own band below it. The dock turns into a horizontal bar
-     across the top of the band and cards open underneath it, inside
-     the band; nothing ever covers the picture.
+     as its own band below it. The band is capped at a third of the
+     viewport height (dock bar and card together) so the picture
+     keeps the room; the dock turns into a horizontal bar across the
+     top of the band and cards open underneath it, tiling the band's
+     width with compact keys and scrolling internally past the cap —
+     nothing ever covers the picture and no key is ever cut off.
    - Landscape phones: the viewer is a row — picture on one side,
      deck as a full-height column on the other (its side follows the
      pointer, see core/input/deck-side.ts; the key layer mirrors the
@@ -31,8 +34,10 @@
       position: static;
       z-index: auto;
       flex: none;
-      max-height: 64%;
-      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      max-height: calc(100dvh / 3);
+      overflow: hidden;
       pointer-events: auto;
     }
     .deck ra-key-layer {
@@ -40,9 +45,11 @@
       inset: auto;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      flex: 1 1 auto;
+      min-height: 0;
+      gap: 6px;
       height: auto;
-      padding: 10px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+      padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
       border-top: 1px solid var(--border-strong);
       background: var(--stage);
     }
@@ -50,11 +57,16 @@
     .deck .kd-dock {
       position: static;
       order: 1;
+      flex: none;
       flex-direction: row;
       width: auto;
-      height: 56px;
-      padding: 4px 6px;
+      height: 48px;
+      padding: 2px 6px;
       justify-content: space-between;
+    }
+    .deck .kd-item {
+      width: 44px;
+      height: 44px;
     }
     .deck .kd-grip {
       display: none;
@@ -78,15 +90,45 @@
     .deck .kd-card {
       position: static;
       order: 3;
+      flex: 1 1 auto;
+      min-height: 0;
       width: auto;
       max-width: none;
+      padding: 6px;
+      overflow-y: auto;
     }
     .deck .kd-tail {
       display: none;
     }
+    .deck .kd-card__head {
+      height: 24px;
+      padding-bottom: 2px;
+    }
+    /* Cards tile the band's full width with compact keys: the
+       compactness comes from tighter padding and gaps, not from
+       shrinking the tap targets (grid keys stay 42 px tall and a
+       full column wide). The two-column modifier grid keeps its
+       centred 56 px tracks over the letter pad. */
     .deck .kd-card__grid {
-      width: fit-content;
-      margin-inline: auto;
+      width: auto;
+      gap: 5px;
+    }
+    .deck .kd-card__grid[data-cols='3'] {
+      grid-template-columns: repeat(3, 1fr);
+    }
+    .deck .kd-card__grid[data-cols='4'] {
+      grid-template-columns: repeat(4, 1fr);
+    }
+    .deck .kd-card__grid .kd-key {
+      width: auto;
+      height: 42px;
+    }
+    /* The touch plate flattens to a glide strip so the whole mouse
+       card — buttons, scroll row, direction row, plate — fits the
+       band without scrolling. */
+    .deck .kd-touchpad {
+      height: 44px;
+      margin-top: 6px;
     }
     /* Pad keys stretch to fill the band's width evenly. */
     .deck .kd-card__pad .kd-key {
@@ -168,7 +210,7 @@
        short landscape band; what still does not fit scrolls inside
        the card, never off the screen. */
     .deck .kd-touchpad {
-      height: 112px;
+      height: 88px;
     }
     .deck .kd-scroll-tag {
       top: auto;

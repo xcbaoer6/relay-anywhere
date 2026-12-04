@@ -54,7 +54,7 @@ export class ViewerKeyCard extends HTMLElement {
           ${keyIcon('edit', 'kd-icon--btn')}
         </button>
       </div>
-      <div class="kd-card__grid" style="grid-template-columns:repeat(${spec.columns},56px)">
+      <div class="kd-card__grid" data-cols="${spec.columns}">
         ${spec.keys.map((key) => this.keyMarkup(key)).join('')}
       </div>
       ${spec.pad ? `
