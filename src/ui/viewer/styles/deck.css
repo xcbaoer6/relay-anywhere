@@ -30,6 +30,27 @@
 /* ----- portrait phones: picture above, controls below ----- */
 @media (pointer: coarse) {
   @container v (max-width: 767px) and (aspect-ratio <= 1/1) {
+    /* The stage hugs the picture instead of stretching over the
+       whole leftover column: the deck starts immediately under the
+       picture and any spare space falls below the deck. The canvas
+       is capped at two thirds of the viewport height — the deck's
+       own cap below is the remaining third — so stage and deck
+       together never exceed the screen, and a frame taller than the
+       stage shrinks by width inside it instead of spilling past the
+       stage's top and bottom edges. The screen drops its size
+       containment here: its height is the canvas's height, which is
+       what the stage wraps. */
+    .viewer > .stage {
+      flex: none;
+    }
+    .stage > .screen {
+      height: auto;
+      container-type: normal;
+    }
+    .stage > .screen canvas {
+      width: min(100%, calc(100dvh * 2 / 3 * var(--frame-aspect, 1.7777778)));
+      max-height: calc(100dvh * 2 / 3);
+    }
     .deck {
       position: static;
       z-index: auto;

@@ -7,10 +7,17 @@
   max-width: none;
   aspect-ratio: auto;
   background: transparent;
+  /* The screen is the canvas's size container: the fit below reads
+     the screen's own box (cqi/cqh), never the whole device's, so the
+     picture is contained by the box it actually lives in — in both
+     axes, whatever the surrounding layout does. (The portrait split
+     layout opts back out: there the screen's height must stay
+     content-driven so the stage can hug the picture, see deck.css.) */
+  container-type: size;
 }
 .screen canvas {
   display: block;
-  width: min(100%, calc(100cqh * var(--frame-aspect, 1.7777778)));
+  width: min(100cqi, calc(100cqh * var(--frame-aspect, 1.7777778)));
   height: auto;
   max-width: 100%;
   max-height: 100%;
