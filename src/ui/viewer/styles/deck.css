@@ -221,7 +221,7 @@
        fill the column instead of stacking at natural size over
        empty space. Wide keys still span the whole row. */
     .deck .kd-card .kd-card__grid {
-      flex: 1 0 auto;
+      flex: 1;
       min-height: 0;
       width: auto;
       margin-inline: 0;
