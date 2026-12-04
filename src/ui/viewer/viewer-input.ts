@@ -96,7 +96,12 @@ export class ViewerInputController {
         this.scheduleFlush(true);
         break;
       case 'wheel':
-        this.mapper.wheel(gesture.axis!, gesture.deltaSteps! * 120, gesture.x!, gesture.y!);
+        // Sign conversion lives here, the one place gestures become
+        // wire events: gesture steps count positive = scroll up, while
+        // the engine's wheel delta counts positive = scroll down
+        // (upstream record convention; the SDK documents "Positive dy
+        // scrolls down"). Negate, or every wheel path lands inverted.
+        this.mapper.wheel(gesture.axis!, gesture.deltaSteps! * -120, gesture.x!, gesture.y!);
         this.scheduleFlush(true);
         break;
     }

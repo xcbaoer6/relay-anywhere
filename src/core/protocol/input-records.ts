@@ -2,7 +2,8 @@
 //   0 u8 type | 2 u16 key/button/wheel-axis | 4 i32 wheel-delta/text-codepoint
 //   8 u16 x (0..65535) | 10 u16 y | 12 u16 buttons mask | 14 u16 modifiers mask
 // Coordinates are normalized 0..1 and scaled to 0..65535. Wheel deltas are
-// multiples of 120. Pure functions only.
+// multiples of 120 and count positive = scroll down (upstream convention).
+// Pure functions only.
 import { CodecError } from './nsl1.js';
 
 export const INPUT_SIZE = 16;

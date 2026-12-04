@@ -17,7 +17,7 @@ export interface Gesture {
   y?: number;
   button?: 1 | 2 | 3;
   axis?: 'vertical' | 'horizontal';
-  deltaSteps?: number; // wheel, in 120-unit steps
+  deltaSteps?: number; // wheel steps, positive = scroll up (converted to the wire's positive-down delta in ViewerInputController)
   code?: string; // KeyboardEvent.code for key gestures
   /** 'real' when a physical pointer produced this gesture, else 'virtual'. */
   origin: PointerOrigin;
