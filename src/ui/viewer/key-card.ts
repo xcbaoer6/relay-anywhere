@@ -79,6 +79,7 @@ export class ViewerKeyCard extends HTMLElement {
   }
 
   private keyMarkup(key: KeySpec): string {
+    if (key.spacer) return '<span class="kd-key kd-key--spacer" aria-hidden="true"></span>';
     return `
       <button type="button" class="kd-key${key.wide ? ' kd-key--wide' : ''}" data-action="${key.action}"
         aria-label="${key.label}">

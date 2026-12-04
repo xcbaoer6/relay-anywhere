@@ -113,6 +113,16 @@ export class ViewerApp extends HTMLElement {
     this.keyLayer = keyLayer;
     this.keyLayer.host = {
       pointerButton: (button, phase) => pressButton(button, phase),
+      click: () => {
+        pressButton(1, 'down');
+        pressButton(1, 'up');
+      },
+      pointerGlide: (dx, dy) => {
+        this.mascotPinned = false;
+        this.syncMascot();
+        if (this.pointer.translate(dx, dy, 'virtual')) this.syncCursor();
+        this.input.gesture({ kind: 'move', ...this.pointer.position, origin: 'virtual', discrete: false });
+      },
       doubleClick: () => {
         pressButton(1, 'down');
         pressButton(1, 'up');

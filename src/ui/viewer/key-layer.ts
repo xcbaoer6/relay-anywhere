@@ -6,6 +6,13 @@
 // nothing about transports, and the cards know nothing about sending.
 import { HID_KEYS } from '../../core/protocol/hid-keys.js';
 import { chordById } from '../../core/input/key-chords.js';
+import {
+  DirectionPad,
+  PAD_TAP_STEP,
+  PAD_VECTORS,
+  type PadDirection,
+} from '../../core/input/direction-pad.js';
+import { GlideEngine } from '../../core/input/glide-engine.js';
 import type { StickyState } from '../../core/input/sticky-modifiers.js';
 import { define } from '../shared/dom.js';
 import { CARD_SPECS, type KeyCategory } from './key-card-specs.js';
@@ -22,7 +29,9 @@ export interface ModifierInfo {
 /** Operations the layer needs from the app (input pipeline + panels). */
 export interface KeyLayerHost {
   pointerButton(button: 1 | 2 | 3, phase: 'down' | 'up'): void;
+  click(): void;
   doubleClick(): void;
+  pointerGlide(dx: number, dy: number): void;
   wheel(steps: number): void;
   chord(codes: readonly number[]): void;
   toggleModifier(code: number): void;
@@ -72,6 +81,13 @@ const MOUSE_BUTTONS: Record<string, 1 | 2 | 3> = {
   'mouse-right': 3,
 };
 
+const GLIDE_ACTIONS: Record<string, PadDirection> = {
+  'glide-up': 'up',
+  'glide-down': 'down',
+  'glide-left': 'left',
+  'glide-right': 'right',
+};
+
 export class ViewerKeyLayer extends HTMLElement {
   host: KeyLayerHost | null = null;
 
@@ -80,6 +96,9 @@ export class ViewerKeyLayer extends HTMLElement {
   private heldBar!: ViewerHeldBar;
   private openCategory: CardCategory | null = null;
   private pinned = false;
+  private pad = new DirectionPad();
+  private glide = new GlideEngine();
+  private glideFrame = 0;
 
   connectedCallback(): void {
     this.innerHTML = `
@@ -102,7 +121,12 @@ export class ViewerKeyLayer extends HTMLElement {
     this.card.onAction = (action) => this.dispatch(action);
     this.card.onPressPhase = (action, phase) => {
       const button = MOUSE_BUTTONS[action];
-      if (button) this.host?.pointerButton(button, phase);
+      if (button) {
+        this.host?.pointerButton(button, phase);
+        return;
+      }
+      const dir = GLIDE_ACTIONS[action];
+      if (dir) this.glidePhase(dir, phase);
     };
     this.card.onPinToggle = (pinned) => {
       this.pinned = pinned;
@@ -115,14 +139,54 @@ export class ViewerKeyLayer extends HTMLElement {
   }
 
   disconnectedCallback(): void {
+    this.stopGlide();
     this.parentElement?.removeEventListener('pointerdown', this.onStageTap, { capture: true });
   }
 
   /** Close any open card (session teardown, orientation flip). */
   closeCard(): void {
+    this.stopGlide();
     this.openCategory = null;
     this.card.hide();
     this.dock.setActive(null);
+  }
+
+  /** One glide key phase: a fresh press nudges one tap step, then the
+   * glide engine takes over for as long as any direction stays held. */
+  private glidePhase(dir: PadDirection, phase: 'down' | 'up'): void {
+    if (phase === 'down') {
+      const wasActive = this.pad.active;
+      if (!this.pad.press(dir)) return;
+      if (!wasActive) {
+        const v = PAD_VECTORS[dir];
+        this.host?.pointerGlide(v.x * PAD_TAP_STEP, v.y * PAD_TAP_STEP);
+      }
+      this.retargetGlide();
+      return;
+    }
+    if (this.pad.release(dir)) this.retargetGlide();
+    if (!this.pad.active) this.stopGlide();
+  }
+
+  /** Point the glide engine at the pad's current combined vector. */
+  private retargetGlide(): void {
+    const { x, y } = this.pad.vector();
+    this.glide.press(x, y, performance.now());
+    if (this.pad.active && !this.glideFrame) {
+      const step = () => {
+        const { dx, dy } = this.glide.tick(performance.now());
+        if (dx !== 0 || dy !== 0) this.host?.pointerGlide(dx, dy);
+        this.glideFrame = this.glide.held ? requestAnimationFrame(step) : 0;
+      };
+      this.glideFrame = requestAnimationFrame(step);
+    }
+  }
+
+  private stopGlide(): void {
+    cancelAnimationFrame(this.glideFrame);
+    this.glideFrame = 0;
+    this.glide.release();
+    this.pad.releaseAll();
   }
 
   /** Re-render the badge, the held bar and an open modifier card. */
@@ -191,6 +255,10 @@ export class ViewerKeyLayer extends HTMLElement {
   private dispatch(action: string): void {
     const host = this.host;
     if (!host) return;
+    if (action === 'mouse-click') {
+      host.click();
+      return;
+    }
     if (action === 'mouse-double') {
       host.doubleClick();
       return;

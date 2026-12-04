@@ -32,6 +32,9 @@ export const KEY_ICONS: Record<string, string> = {
   'mouse-double':
     '<rect x="7" y="6" width="10" height="15" rx="5"/><path d="M12 6v6H7"/>' +
     '<path d="M4 4.5a4 4 0 0 1 3-2M20 4.5a4 4 0 0 0-3-2"/>',
+  'mouse-click':
+    '<rect x="7" y="7" width="10" height="14" rx="5"/><path d="M12 7v4"/>' +
+    '<path d="M12 1.5v2M4.4 3.4l1.4 1.4M19.6 3.4l-1.4 1.4"/>',
   esc: '<path d="M9 4H4v5M4 4l7 7"/><path d="M8 18.5A8 8 0 1 0 6 9"/>',
   up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
   tab: '<path d="M3 12h13M12 8l4 4-4 4M20 6v12"/>',

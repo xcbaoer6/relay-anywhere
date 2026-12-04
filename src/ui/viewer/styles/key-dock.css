@@ -238,6 +238,11 @@ ra-key-layer > * {
   flex-direction: row;
   gap: 6px;
 }
+/* Spacer cell: holds the glide cross centred without rendering a key. */
+.kd-key--spacer {
+  visibility: hidden;
+  pointer-events: none;
+}
 .kd-key:active {
   transform: scale(0.96);
 }
