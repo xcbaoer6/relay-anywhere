@@ -5,13 +5,18 @@ const key = 'ra.enhance-tier';
 
 export const browserEnhancePreference: EnhancePreference = {
   read() {
-    // Default tier is 'sr' (sharpen + super-resolution): the common
-    // case is a mostly-still desktop, and the scheduling policy
-    // degrades automatically when frame costs run over budget.
+    // Only 'off' （流畅） is offered now (owner decision 2026-12-04):
+    // 'sharpen' and 'sr' are disabled in every browser. A stored legacy
+    // value ('sharpen' / 'sr', or the old 'sr' default for a fresh
+    // browser) converges to 'off' here instead of engaging the
+    // enhancement pipeline, which black-screens on sr and stalls.
     const value = localStorage.getItem(key);
-    return value === 'off' || value === 'sharpen' ? value : 'sr';
+    if (value !== 'off') localStorage.setItem(key, 'off');
+    return 'off';
   },
   write(tier: EnhanceTier) {
-    localStorage.setItem(key, tier);
+    // The menu only ever writes 'off'; coerce anything else so a stale
+    // caller can never re-arm a disabled tier through storage.
+    localStorage.setItem(key, tier === 'off' ? tier : 'off');
   },
 };
