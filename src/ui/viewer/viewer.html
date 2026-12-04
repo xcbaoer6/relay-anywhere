@@ -79,16 +79,6 @@
       <button
         type="button"
         class="ibtn"
-        data-open-keys
-        data-tip="特殊键"
-        aria-label="特殊键"
-        data-when="view control taken"
-      >
-        <svg class="i"><use href="#i-kbd" /></svg>
-      </button>
-      <button
-        type="button"
-        class="ibtn"
         data-open-clip
         data-tip="剪贴板"
         aria-label="剪贴板"
@@ -265,15 +255,7 @@
       >
         Esc
       </button>
-      <button
-        type="button"
-        class="edge-key edge-key--keys"
-        data-edge-key="keys"
-        data-when="control"
-        aria-label="特殊键"
-      >
-        特殊键
-      </button>
+      <ra-key-layer data-when="control"></ra-key-layer>
       <ra-viewer-mascot data-when="view control taken"></ra-viewer-mascot>
     </main>
 

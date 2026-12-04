@@ -189,7 +189,9 @@ export class ViewerKeyLayer extends HTMLElement {
       return;
     }
     if (action === 'wheel-up' || action === 'wheel-down') {
-      host.wheel(action === 'wheel-up' ? -1 : 1);
+      // The input pipeline's wheel sign follows the stage: negative
+      // steps scroll down, positive steps scroll up.
+      host.wheel(action === 'wheel-up' ? 1 : -1);
       return;
     }
     const mod = MOD_ACTIONS[action];

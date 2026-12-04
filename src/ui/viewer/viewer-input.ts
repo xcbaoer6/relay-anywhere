@@ -50,6 +50,17 @@ export class ViewerInputController {
     this.onStickyChange?.();
   }
 
+  /** Release every held sticky modifier at once (armed and locked). */
+  releaseSticky(): void {
+    if (!this.host.isHolding()) return;
+    const held = this.sticky.heldCodes();
+    if (held.length === 0) return;
+    for (const code of held) this.mapper.keyUp(code);
+    this.sticky.reset();
+    this.scheduleFlush(true);
+    this.onStickyChange?.();
+  }
+
   gesture(gesture: Gesture): void {
     if (!this.host.isHolding()) return;
     switch (gesture.kind) {

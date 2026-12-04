@@ -1,4 +1,3 @@
-import { chordById } from '../../core/input/key-chords.js';
 import { HID_KEYS } from '../../core/protocol/hid-keys.js';
 import type { HostTransport, SessionRef } from '../../ports/host-transport.js';
 import type { KeyPreferences } from '../../ports/key-preferences.js';
@@ -20,13 +19,11 @@ export class ViewerControls {
     private readonly keys: KeyPreferences,
     private readonly focusStage: () => void,
   ) {
-    this.stickyButtons = all(root, '[data-mod], [data-sticky]');
-    this.input.onStickyChange = () => this.refreshStickyKeys();
+    this.stickyButtons = all(root, '[data-mod]');
     this.input.setCmdAsCtrl(this.keys.readCmdAsCtrl());
     this.bind();
     this.trackKeyboardInset();
     this.refreshStickyKeys();
-    this.refreshCmdSwitch();
   }
 
   /** Keep the bottom-anchored panels glued above the software
@@ -52,9 +49,9 @@ export class ViewerControls {
     return this.panel !== null;
   }
 
-  /** Open the special-keys panel (topbar button and touch skill key). */
-  openKeyPanel(): void {
-    this.openPanel('#keyPanel');
+  /** Open the text input panel (its textarea raises the soft keyboard). */
+  openTextPanel(): void {
+    this.openPanel('#textPanel');
   }
 
   update(holding: boolean): void {
@@ -74,10 +71,10 @@ export class ViewerControls {
     if (this.panel?.id === 'clipPanel') this.clipboardFeedback('远程剪贴板有更新。');
   }
 
-  /** Re-render every sticky key (mobile bar + key panel) from core state. */
+  /** Re-render the mobile bar's sticky keys from core state. */
   refreshStickyKeys(): void {
     for (const button of this.stickyButtons) {
-      const code = HID_KEYS[button.dataset.mod ?? button.dataset.sticky!]!;
+      const code = HID_KEYS[button.dataset.mod!]!;
       const state = this.input.stickyState(code);
       button.setAttribute('aria-pressed', String(state !== 'off'));
       if (state === 'locked') button.dataset.locked = 'true';
@@ -103,28 +100,9 @@ export class ViewerControls {
         this.focusStage();
       });
     }
-    for (const key of all<HTMLButtonElement>(this.root, '[data-chord]')) {
-      key.addEventListener('click', () => {
-        const chord = chordById(key.dataset.chord!);
-        if (chord) this.input.chord(chord.codes);
-        this.focusStage();
-      });
-    }
     for (const button of this.stickyButtons) {
       button.addEventListener('click', () => {
-        this.input.toggleSticky(HID_KEYS[button.dataset.mod ?? button.dataset.sticky!]!);
-        this.focusStage();
-      });
-    }
-    for (const button of all(this.root, '[data-open-keys]')) {
-      button.addEventListener('click', () => this.openKeyPanel());
-    }
-    for (const button of all<HTMLButtonElement>(this.root, '[data-cmd-switch]')) {
-      button.addEventListener('click', () => {
-        const on = button.getAttribute('aria-checked') !== 'true';
-        this.keys.writeCmdAsCtrl(on);
-        this.input.setCmdAsCtrl(on);
-        this.refreshCmdSwitch();
+        this.input.toggleSticky(HID_KEYS[button.dataset.mod!]!);
         this.focusStage();
       });
     }
@@ -163,12 +141,6 @@ export class ViewerControls {
     this.panel?.classList.remove('is-open');
     if (this.panel) this.panel.inert = true;
     this.panel = null;
-  }
-
-  private refreshCmdSwitch(): void {
-    for (const button of all(this.root, '[data-cmd-switch]')) {
-      button.setAttribute('aria-checked', String(this.keys.readCmdAsCtrl()));
-    }
   }
 
   private sendText(): void {

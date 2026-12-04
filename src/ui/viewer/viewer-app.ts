@@ -17,15 +17,25 @@ import { all, bindPopovers, bindTabs, define, find } from '../shared/dom.js';
 import symbols from '../shared/symbols.html?raw';
 import { bindTheme } from '../shared/theme.js';
 import { chordById } from '../../core/input/key-chords.js';
+import { STICKY_MODIFIERS } from '../../core/input/sticky-modifiers.js';
+import { HID_KEYS } from '../../core/protocol/hid-keys.js';
 import { ViewerControls } from './viewer-controls.js';
 import { ViewerDpad } from './viewer-dpad.js';
 import { ViewerEnhance } from './viewer-enhance.js';
 import { ViewerInputController } from './viewer-input.js';
+import { ViewerKeyLayer } from './key-layer.js';
 import { ViewerMascot } from './viewer-mascot.js';
 import { ViewerSkills } from './viewer-skills.js';
 import { ViewerStage } from './viewer-stage.js';
 import shell from './viewer.html?raw';
 import inputControls from './input-controls.html?raw';
+
+const MODIFIER_LABELS: ReadonlyMap<number, string> = new Map([
+  [HID_KEYS.ControlLeft!, 'Ctrl'],
+  [HID_KEYS.AltLeft!, 'Alt'],
+  [HID_KEYS.ShiftLeft!, 'Shift'],
+  [HID_KEYS.MetaLeft!, 'Win'],
+]);
 
 export interface ViewerDeps {
   host: HostTransport;
@@ -48,6 +58,7 @@ export class ViewerApp extends HTMLElement {
   private brave = false;
   private input!: ViewerInputController;
   private controls!: ViewerControls;
+  private keyLayer!: ViewerKeyLayer;
   private stage!: ViewerStage;
   private dpad!: ViewerDpad;
   private skills!: ViewerSkills;
@@ -116,7 +127,7 @@ export class ViewerApp extends HTMLElement {
       if (this.pointer.translate(dx, dy, 'virtual')) this.syncCursor();
       this.input.gesture({ kind: 'move', ...this.pointer.position, origin: 'virtual', discrete: false });
     };
-    const pressButton = (button: 1 | 3, phase: 'down' | 'up') => {
+    const pressButton = (button: 1 | 2 | 3, phase: 'down' | 'up') => {
       this.mascotPinned = false;
       this.syncMascot();
       const { x, y } = this.pointer.position;
@@ -148,12 +159,52 @@ export class ViewerApp extends HTMLElement {
       const chord = chordById(chordId);
       if (chord) this.input.chord(chord.codes);
     };
+    const keyLayer = find(this, 'ra-key-layer');
+    if (!(keyLayer instanceof ViewerKeyLayer)) throw new Error('Viewer key layer is unavailable');
+    this.keyLayer = keyLayer;
+    this.keyLayer.host = {
+      pointerButton: (button, phase) => pressButton(button, phase),
+      doubleClick: () => {
+        pressButton(1, 'down');
+        pressButton(1, 'up');
+        pressButton(1, 'down');
+        pressButton(1, 'up');
+      },
+      wheel: (steps) => {
+        this.mascotPinned = false;
+        this.syncMascot();
+        this.input.gesture({
+          kind: 'wheel',
+          axis: 'vertical',
+          deltaSteps: steps,
+          ...this.pointer.position,
+          origin: 'virtual',
+          discrete: true,
+        });
+      },
+      chord: (codes) => {
+        this.mascotPinned = false;
+        this.syncMascot();
+        this.input.chord(codes);
+      },
+      toggleModifier: (code) => this.input.toggleSticky(code),
+      releaseModifiers: () => this.input.releaseSticky(),
+      modifierStates: () =>
+        STICKY_MODIFIERS.map((code) => ({
+          code,
+          label: MODIFIER_LABELS.get(code) ?? '',
+          state: this.input.stickyState(code),
+        })),
+      openKeyboard: () => this.controls.openTextPanel(),
+    };
+    // One sticky-change fan-out: the mobile bar and the key layer both
+    // render the same core sticky state.
+    this.input.onStickyChange = () => {
+      this.controls.refreshStickyKeys();
+      this.keyLayer.refreshModifiers();
+    };
     for (const button of all<HTMLButtonElement>(this, '[data-edge-key]')) {
       button.addEventListener('click', () => {
-        if (button.dataset.edgeKey === 'keys') {
-          this.controls.openKeyPanel();
-          return;
-        }
         const chord = chordById(button.dataset.edgeKey!);
         if (chord) this.input.chord(chord.codes);
         this.stage.focusStage();
@@ -437,6 +488,7 @@ export class ViewerApp extends HTMLElement {
   private resetDisplayState(): void {
     this.stage.resetView();
     this.controls.closePanels();
+    this.keyLayer.closeCard();
     this.resetBars();
     this.syncMascot();
     this.wake();
@@ -497,8 +549,10 @@ export class ViewerApp extends HTMLElement {
     this.skills.enabled = state.status === 'controlling';
     this.stage.canvas.tabIndex = this.stage.canInput ? 0 : -1;
     this.controls.update(this.stage.canInput);
-    if (frame === 'ended' || frame === 'closed' || frame === 'failed')
+    if (frame === 'ended' || frame === 'closed' || frame === 'failed') {
       this.controls.clearSensitiveState();
+      this.keyLayer.closeCard();
+    }
     const loading = find(this, '.dots');
     loading.textContent =
       state.mode === 'claim'

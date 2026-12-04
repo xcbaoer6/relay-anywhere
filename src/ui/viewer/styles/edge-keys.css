@@ -1,13 +1,10 @@
-/* Left-edge floating keys: Esc (upper) and the special-keys panel
-   opener (lower), moved out of the right skill cluster at the owner's
-   direction so the left edge carries the keyboard-ish actions while
-   the right cluster keeps pointer actions plus Enter. Same glass
-   language as the pads and skill buttons. Shown only on coarse
-   pointers; the viewer's state system additionally gates them to the
-   controlling state (data-when). Anchors are chosen against the
-   direction pad's box: Esc floats just above the pad, 特殊键 sits in
-   the pad grid's empty bottom-left corner zone — neither overlaps a
-   pad button. */
+/* Left-edge floating key: Esc, moved out of the right skill cluster at
+   the owner's direction so the left edge carries the keyboard-ish
+   actions while the right cluster keeps pointer actions plus Enter.
+   Same glass language as the pads and skill buttons. Shown only on
+   coarse pointers; the viewer's state system additionally gates it to
+   the controlling state (data-when). The anchor is chosen against the
+   direction pad's box: Esc floats just above the pad. */
 .edge-key {
   position: absolute;
   z-index: 24;
@@ -60,21 +57,12 @@
   left: 12px;
   bottom: 284px;
 }
-.edge-key--keys {
-  left: 8px;
-  bottom: 128px;
-  font-size: 10px;
-}
 
 /* Landscape phones: the pad shrinks (38px cells, bottom 54), so the
-   edge keys re-anchor against the smaller pad box. */
+   edge key re-anchors against the smaller pad box. */
 @container v (max-height: 480px) {
   .edge-key--esc {
     left: 10px;
     bottom: 190px;
-  }
-  .edge-key--keys {
-    left: 6px;
-    bottom: 50px;
   }
 }
