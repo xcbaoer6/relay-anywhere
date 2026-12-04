@@ -41,8 +41,6 @@ export interface ViewerDeps {
   theme: ThemePreference;
   keys: KeyPreferences;
   enhance: EnhancePreference;
-  /** Resolves true only in Brave, where the SR tier renders black. */
-  isBrave(): Promise<boolean>;
   createDecoder(canvas: HTMLCanvasElement): FrameDecoder | null;
   createEnhancer(): FrameEnhancer | null;
 }
@@ -50,9 +48,6 @@ export interface ViewerDeps {
 export class ViewerApp extends HTMLElement {
   private session: ViewerSession | null = null;
   private enhance: ViewerEnhance | null = null;
-  /** Set once Brave detection resolves: the SR tier is disabled and
-   * clamped to 'sharpen' there (it renders as a black frame). */
-  private brave = false;
   private input!: ViewerInputController;
   private controls!: ViewerControls;
   private keyLayer!: ViewerKeyLayer;
@@ -202,17 +197,6 @@ export class ViewerApp extends HTMLElement {
       });
       this.enhance.start();
       this.syncEnhanceMenu();
-      void deps.isBrave().then(
-        (brave) => {
-          if (!brave) return;
-          this.brave = true;
-          this.enhance?.clampSrToSharpen();
-          this.syncEnhanceMenu();
-        },
-        () => {
-          // Detection is best-effort: standard behaviour stands.
-        },
-      );
     }
     this.startMetrics(deps);
   }
@@ -227,24 +211,18 @@ export class ViewerApp extends HTMLElement {
   }
 
   /** Reflect the enhance controller's state into the "more" menu:
-   * the checked tier and, when the SR engine cannot run here, why. */
+   * only 流畅 is offered (owner decision 2026-12-04), so the higher
+   * tiers stay visible but disabled in every browser. The entries are
+   * kept so the tiers can be re-enabled later without re-adding them. */
   private syncEnhanceMenu(): void {
     if (!this.enhance) return;
     for (const item of all<HTMLElement>(this, '[data-enhance-tier]')) {
       item.setAttribute('aria-checked', String(item.dataset.enhanceTier === this.enhance.tier));
-      if (item.dataset.enhanceTier === 'sr') {
-        (item as HTMLButtonElement).disabled = this.brave;
-      }
+      (item as HTMLButtonElement).disabled = item.dataset.enhanceTier !== 'off';
     }
     const note = find<HTMLElement>(this, '[data-enhance-note]');
-    let noteText: string | null = null;
-    if (this.brave) {
-      noteText = '「超分」在 Brave 下不可用。';
-    } else if (!this.enhance.srAvailable && this.enhance.srUnavailableReason) {
-      noteText = `超分不可用：${this.enhance.srUnavailableReason}。已自动使用「清晰」。`;
-    }
-    note.hidden = noteText === null;
-    if (noteText) note.textContent = noteText;
+    note.hidden = false;
+    note.textContent = '「清晰」「超分」暂不可用，目前只有「流畅」。';
   }
 
   private bind(): void {

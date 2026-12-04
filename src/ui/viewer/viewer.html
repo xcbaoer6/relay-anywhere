@@ -149,7 +149,7 @@
           class="menu__item"
           data-enhance-tier="off"
           role="menuitemradio"
-          aria-checked="false"
+          aria-checked="true"
         >
           流畅<span class="menu__hint">直通</span>
         </button>
@@ -159,6 +159,7 @@
           data-enhance-tier="sharpen"
           role="menuitemradio"
           aria-checked="false"
+          disabled
         >
           清晰<span class="menu__hint">锐化</span>
         </button>
@@ -167,11 +168,12 @@
           class="menu__item"
           data-enhance-tier="sr"
           role="menuitemradio"
-          aria-checked="true"
+          aria-checked="false"
+          disabled
         >
           超分<span class="menu__hint">锐化 + 超分</span>
         </button>
-        <p class="menu__note" data-enhance-note hidden></p>
+        <p class="menu__note" data-enhance-note>「清晰」「超分」暂不可用，目前只有「流畅」。</p>
         <button type="button" class="menu__item menu__item--danger" data-view-action="disconnect">
           <svg class="i"><use href="#i-plug" /></svg>断开
         </button>

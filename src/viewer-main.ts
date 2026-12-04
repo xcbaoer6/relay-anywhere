@@ -4,7 +4,6 @@ import './ui/viewer/styles.css';
 import { installPageGuards } from './ui/shared/page-guards.js';
 
 installPageGuards();
-import { detectBrave } from './adapters/browser/browser-detect.js';
 import { browserEnhancePreference } from './adapters/browser/enhance-preference.js';
 import { createFrameEnhancer } from './adapters/browser/frame-enhancer.js';
 import { IndexedDbSessionStore } from './adapters/browser/indexeddb-store.js';
@@ -21,7 +20,6 @@ async function resolveEntry(): Promise<ViewerDeps | null> {
     theme: browserTheme,
     keys: browserKeyPreferences,
     enhance: browserEnhancePreference,
-    isBrave: detectBrave,
     createDecoder: (canvas: HTMLCanvasElement) =>
       WebCodecsDecoder.supported() ? new WebCodecsDecoder(canvas) : null,
     createEnhancer: () =>
