@@ -10,5 +10,6 @@
 @import './styles/clipboard-panel.css';
 @import './styles/portrait.css';
 @import './styles/landscape.css';
+@import './styles/deck.css';
 @import './styles/runtime.css';
 @import './styles/enhance.css';

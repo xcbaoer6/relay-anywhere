@@ -1,0 +1,177 @@
+/* The deck: the region the key layer lives in (category dock + cards
+   + held-modifier bar). Three layouts, one DOM:
+   - Wide screens: the deck is a transparent overlay shell the size of
+     the viewer and the key layer floats over the picture exactly as
+     it always did (key-dock.css geometry applies untouched).
+   - Portrait phones: the viewer is a column — picture on top, deck
+     as its own band below it. The dock turns into a horizontal bar
+     across the top of the band and cards open underneath it, inside
+     the band; nothing ever covers the picture.
+   - Landscape phones: the viewer is a row — picture on one side,
+     deck as a full-height column on the other (its side follows the
+     pointer, see core/input/deck-side.ts; the key layer mirrors the
+     side into the deck's data-side). Cards sit beside the dock inside
+     the column and scroll internally rather than ever leaving the
+     visible height.
+   Split layouts are gated to coarse pointers: with a fine pointer the
+   key layer is hidden anyway and the deck must not take up space. */
+
+/* ----- overlay shell (default / wide) ----- */
+.deck {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+/* ----- portrait phones: picture above, controls below ----- */
+@media (pointer: coarse) {
+  @container v (max-width: 767px) and (aspect-ratio <= 1/1) {
+    .deck {
+      position: static;
+      z-index: auto;
+      flex: none;
+      max-height: 64%;
+      overflow-y: auto;
+      pointer-events: auto;
+    }
+    .deck ra-key-layer {
+      position: relative;
+      inset: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      height: auto;
+      padding: 10px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+      border-top: 1px solid var(--border-strong);
+      background: var(--stage);
+    }
+    /* The dock becomes a horizontal bar across the band's top. */
+    .deck .kd-dock {
+      position: static;
+      order: 1;
+      flex-direction: row;
+      width: auto;
+      height: 56px;
+      padding: 4px 6px;
+      justify-content: space-between;
+    }
+    .deck .kd-grip {
+      display: none;
+    }
+    /* The held-modifier bar takes a row of its own while it is up. */
+    .deck .kd-held {
+      position: static;
+      order: 2;
+      left: auto;
+      top: auto;
+      transform: none;
+      margin-inline: auto;
+    }
+    /* The scrolling capsule straddles the divider between picture
+       and deck instead of covering either. */
+    .deck .kd-scroll-tag {
+      top: 0;
+      left: 50%;
+      transform: translate(-50%, -50%);
+    }
+    .deck .kd-card {
+      position: static;
+      order: 3;
+      width: auto;
+      max-width: none;
+    }
+    .deck .kd-tail {
+      display: none;
+    }
+    .deck .kd-card__grid {
+      width: fit-content;
+      margin-inline: auto;
+    }
+    /* Pad keys stretch to fill the band's width evenly. */
+    .deck .kd-card__pad .kd-key {
+      flex-grow: 1;
+    }
+  }
+}
+
+/* ----- landscape phones: picture and controls side by side ----- */
+@media (pointer: coarse) {
+  @container v (max-height: 480px) and (aspect-ratio > 1/1) {
+    .viewer {
+      display: flex;
+      flex-direction: row;
+    }
+    .stage {
+      position: relative;
+      inset: auto;
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .deck {
+      position: static;
+      z-index: auto;
+      flex: none;
+      height: 100%;
+      max-width: 46%;
+      pointer-events: auto;
+      background: var(--stage);
+    }
+    .deck[data-side='right'] {
+      border-left: 1px solid var(--border-strong);
+    }
+    .deck[data-side='left'] {
+      border-right: 1px solid var(--border-strong);
+    }
+    .deck ra-key-layer {
+      position: relative;
+      inset: auto;
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: 8px;
+      height: 100%;
+      /* The top padding clears the floating top bar, which spans the
+         full width: nothing in the deck starts underneath it. */
+      padding: 54px 10px 10px;
+    }
+    /* The dock hugs the screen's outer edge, the card sits between
+       the dock and the picture — the overlay arrangement, folded
+       into the column. */
+    .deck .kd-dock {
+      position: static;
+      flex: none;
+    }
+    .deck[data-side='right'] .kd-dock {
+      order: 3;
+    }
+    .deck[data-side='left'] .kd-dock {
+      order: 1;
+    }
+    .deck .kd-card {
+      position: static;
+      order: 2;
+      max-width: 320px;
+      max-height: calc(100cqh - 72px);
+      overflow-y: auto;
+    }
+    .deck .kd-grip {
+      display: none;
+    }
+    .deck .kd-tail {
+      display: none;
+    }
+    /* The plate gives up some height so the mouse card fits the
+       short landscape band; what still does not fit scrolls inside
+       the card, never off the screen. */
+    .deck .kd-touchpad {
+      height: 112px;
+    }
+    .deck .kd-scroll-tag {
+      top: auto;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+  }
+}
