@@ -4,16 +4,16 @@
      the viewer and the key layer floats over the picture exactly as
      it always did (key-dock.css geometry applies untouched).
    - Portrait phones: the viewer is a column — picture on top, deck
-     as its own band below it. The band is capped at a third of the
-     viewport height (dock bar and card together) so the picture
-     keeps the room; the dock turns into a horizontal bar across the
-     top of the band and cards open underneath it, tiling the band's
-     width with compact keys and scrolling internally past the cap —
-     nothing ever covers the picture and no key is ever cut off.
+     as its own band below it. The band takes its content height
+     (dock bar plus the whole card, never scrolled and never cut),
+     and the stage takes whatever height is left; the canvas stays
+     contained by the stage's own box, so a taller deck only ever
+     makes the picture smaller, never cropped.
    - Landscape phones: the viewer is a row — picture on the left,
-     deck as a full-height column fixed on the right. Cards sit
-     beside the dock inside the column and scroll internally rather
-     than ever leaving the visible height.
+     deck as a full-height column fixed on the right. Card keys keep
+     a floor at their content height and the grid scrolls inside
+     itself rather than ever crushing a key; the modifier card
+     leaves the column entirely and floats over the picture.
    Split layouts are gated to coarse pointers: with a fine pointer the
    key layer is hidden anyway and the deck must not take up space. */
 
@@ -28,35 +28,31 @@
 /* ----- portrait phones: picture above, controls below ----- */
 @media (pointer: coarse) {
   @container v (max-width: 767px) and (aspect-ratio <= 1/1) {
-    /* The stage hugs the picture instead of stretching over the
-       whole leftover column: the deck starts immediately under the
-       picture and any spare space falls below the deck. The canvas
-       is capped at two thirds of the viewport height — the deck's
-       own cap below is the remaining third — so stage and deck
-       together never exceed the screen, and a frame taller than the
-       stage shrinks by width inside it instead of spilling past the
-       stage's top and bottom edges. The screen drops its size
-       containment here: its height is the canvas's height, which is
-       what the stage wraps. */
+    /* The stage takes the height the deck leaves behind, and the
+       screen stays the canvas's size container (runtime.css): the
+       picture is contained by the stage's own box in both axes, so
+       it shrinks as the deck grows and is never cropped. */
     .viewer > .stage {
-      flex: none;
+      flex: 1 1 auto;
+      min-height: 0;
     }
-    .stage > .screen {
-      height: auto;
-      container-type: normal;
-    }
-    .stage > .screen canvas {
-      width: min(100%, calc(100dvh * 2 / 3 * var(--frame-aspect, 1.7777778)));
-      max-height: calc(100dvh * 2 / 3);
-    }
+    /* The deck is exactly as tall as its content — dock bar plus
+       the full card — with no cap and no internal scrolling: a key
+       is never cut in half at the band's edge (round 36; the former
+       third-of-the-screen cap did exactly that on real phones,
+       whose visible height the cap's dvh arithmetic overestimated).
+       The emergency max-height below only guards absurd geometries
+       (a deck taller than the screen itself); it is never reached
+       at phone sizes, where the tallest card (modifier, with its
+       letter pad) still leaves the picture most of the screen. */
     .deck {
       position: static;
       z-index: auto;
       flex: none;
       display: flex;
       flex-direction: column;
-      max-height: calc(100dvh / 3);
-      overflow: hidden;
+      max-height: calc(100dvh - 120px);
+      overflow-y: auto;
       pointer-events: auto;
     }
     .deck ra-key-layer {
@@ -64,8 +60,7 @@
       inset: auto;
       display: flex;
       flex-direction: column;
-      flex: 1 1 auto;
-      min-height: 0;
+      flex: none;
       gap: 6px;
       height: auto;
       padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
@@ -109,12 +104,11 @@
     .deck .kd-card {
       position: static;
       order: 3;
-      flex: 1 1 auto;
-      min-height: 0;
+      flex: none;
       width: auto;
       max-width: none;
       padding: 6px;
-      overflow-y: auto;
+      overflow: visible;
     }
     .deck .kd-tail {
       display: none;
@@ -170,11 +164,16 @@
       min-width: 0;
     }
     /* The deck is a slim fixed column: a fifth of the width, half
-       what the pre-slim layout took, so the picture gets the room. */
+       what the pre-slim layout took, so the picture gets the room.
+       The min-width keeps the column usable on narrow phones: below
+       it the card's head (title + pin + edit) and its two key
+       columns no longer fit, and a squeezed head wraps the title
+       onto two lines and crushes the keys (round 36). */
     .deck {
       position: static;
       z-index: auto;
       flex: 0 0 20%;
+      min-width: 184px;
       height: 100%;
       pointer-events: auto;
       background: var(--stage);
@@ -190,15 +189,18 @@
       height: 100%;
       /* The top padding clears the floating top bar, which spans the
          full width: nothing in the deck starts underneath it. */
-      padding: 54px 10px 10px;
+      padding: 50px 10px 10px;
     }
     /* The dock hugs the screen's right edge, the card sits between
        the dock and the picture — the overlay arrangement, folded
-       into the column. */
+       into the column. The auto margin keeps the dock on the edge
+       when the card leaves the flow (the floating modifier card) or
+       no card is open at all. */
     .deck .kd-dock {
       position: static;
       flex: none;
       order: 3;
+      margin-left: auto;
     }
     .deck .kd-card {
       position: static;
@@ -210,27 +212,66 @@
       max-height: none;
       display: flex;
       flex-direction: column;
+      padding: 6px;
       overflow-y: auto;
     }
     .deck .kd-card[hidden] {
       display: none;
     }
+    /* The card head stays on one line in the slim column: the title
+       never wraps, and the pin shrinks to its icon — with its text
+       label the three head items together are wider than the
+       column and the title gets crushed into a vertical strip. */
+    .deck .kd-card__head {
+      flex-wrap: nowrap;
+      height: 26px;
+      padding: 0 2px 4px;
+    }
+    .deck .kd-card__head b {
+      white-space: nowrap;
+      flex: none;
+    }
+    .deck .kd-pin {
+      flex: none;
+      width: 22px;
+      padding: 0;
+      justify-content: center;
+    }
+    .deck .kd-pin span {
+      display: none;
+    }
+    .deck .kd-edit {
+      flex: none;
+    }
     /* Two keys per row in the slim column, whatever column count the
-       card's spec carries elsewhere; the grid takes the card's
-       leftover height and its rows stretch evenly, so the buttons
-       fill the column instead of stacking at natural size over
-       empty space. Wide keys still span the whole row. */
+       card's spec carries elsewhere. Rows carry a floor at the
+       key's content height (icon over label, never compressed):
+       while the column is tall enough the rows stretch evenly and
+       fill it; when it is not, the grid scrolls inside itself
+       instead of crushing keys into each other — a key is either
+       whole or scrolled to, never garbled. Wide keys still span the
+       whole row. */
     .deck .kd-card .kd-card__grid {
       flex: 1;
       min-height: 0;
       width: auto;
       margin-inline: 0;
-      grid-template-columns: repeat(2, 1fr);
-      grid-auto-rows: minmax(0, 1fr);
+      overflow-y: auto;
+      /* minmax(0, …): the tracks split the column exactly, never
+         sized by their content — a key's no-wrap label otherwise
+         sets a min-content floor wider than the column's half and
+         the tracks burst out of the grid (round 36). */
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-auto-rows: minmax(38px, 1fr);
+      gap: 5px;
     }
     .deck .kd-card__grid .kd-key {
       width: auto;
       height: auto;
+    }
+    .deck .kd-card__grid .kd-icon--key {
+      width: 20px;
+      height: 20px;
     }
     .deck .kd-grip {
       display: none;
@@ -238,18 +279,58 @@
     .deck .kd-tail {
       display: none;
     }
-    /* The plate gives up some height so the mouse card fits the
-       short landscape band; what still does not fit scrolls inside
-       the card, never off the screen. */
+    /* The plate flattens to a glide strip so the mouse card's grid
+       keeps as much of the short landscape height as possible; what
+       still does not fit scrolls inside the grid, never off the
+       screen and never over a neighbouring key. */
     .deck .kd-touchpad {
       flex: none;
-      height: 88px;
+      height: 60px;
     }
     .deck .kd-scroll-tag {
       top: auto;
       bottom: 10px;
       left: 50%;
       transform: translateX(-50%);
+    }
+    /* The modifier card leaves the column and floats over the
+       picture instead: a translucent glass panel anchored at the
+       stage's bottom-right (the column keeps only the dock), wide
+       enough for the letter pad at its natural size. Its keys are
+       the same card's keys — only the placement changes. The right
+       offset is the deck's own width (a fifth of the viewer, at
+       least its min-width) plus a margin, in viewport units: the
+       viewer spans the screen in this layout, and the card's fixed
+       containing block is the viewer itself. */
+    .deck .kd-card.kd-card--float {
+      position: fixed;
+      right: calc(max(20vw, 184px) + 12px);
+      bottom: 12px;
+      z-index: 40;
+      width: max-content;
+      max-width: calc(100vw - max(20vw, 184px) - 24px);
+      height: auto;
+      max-height: calc(100dvh - 24px);
+      background: color-mix(in srgb, var(--surface) 68%, transparent);
+      backdrop-filter: blur(14px) saturate(1.3);
+    }
+    /* In the float the grid takes its natural height (the 56 px
+       spec keys, the letter pad at full cell size) instead of
+       dividing a column: rows size to their content. */
+    .deck .kd-card.kd-card--float .kd-card__grid {
+      flex: none;
+      overflow: visible;
+      grid-template-columns: repeat(2, 56px);
+      grid-auto-rows: auto;
+      justify-content: center;
+    }
+    .deck .kd-card.kd-card--float .kd-card__grid .kd-key {
+      width: 56px;
+      height: 52px;
+    }
+    .deck .kd-card.kd-card--float .kd-icon--key {
+      width: 22px;
+      height: 22px;
     }
   }
 }
