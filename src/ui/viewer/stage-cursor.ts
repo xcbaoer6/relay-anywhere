@@ -19,6 +19,9 @@ interface CursorShape {
   hotY: number;
 }
 
+/** Smallest on-screen cursor width, in CSS pixels (see layout()). */
+const MIN_CURSOR_PX = 22;
+
 export class StageCursor {
   readonly element = document.createElement('div');
   private shape: CursorShape | null = null;
@@ -107,7 +110,13 @@ export class StageCursor {
       this.element.style.display = 'none';
       return;
     }
-    const scale = canvas.clientWidth / canvas.width;
+    // Faithful scaling shrinks the cursor with the picture: a 24 px
+    // host cursor on a phone-width stage lands at ~7 px, which is
+    // invisible in practice. Floor the rendered size so the pointer
+    // stays findable on small screens; the hotspot scales with the
+    // same factor, so the tip still sits exactly on the point.
+    let scale = canvas.clientWidth / canvas.width;
+    if (shape.width * scale < MIN_CURSOR_PX) scale = MIN_CURSOR_PX / shape.width;
     const width = shape.width * scale;
     const height = shape.height * scale;
     const el = this.element;
