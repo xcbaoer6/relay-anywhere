@@ -16,7 +16,10 @@ browser entry point, no per-platform client apps.
 
 ## Status
 
-**v0.2.2 is released** — it builds on v0.2.0, the agent-control update.
+**v0.3.0 is released** — the viewer control-layer update: a rebuilt
+on-screen key layer, a touchpad in the mouse card, and shortcuts that
+follow the host platform. It builds on v0.2.2; the MCP bridge described
+below carries over unchanged.
 relay-anywhere ships an MCP server that lets your own AI agent operate
 the same desktop you watch in the browser:
 
@@ -62,7 +65,7 @@ The verified paths now are:
 
 Both paths were exercised end to end against a real screen-relay engine
 through a public tunnel address for this release; see the
-[v0.2.2 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.2.2)
+[v0.3.0 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.3.0)
 for what is included and the known limitations, stated plainly.
 
 ## Quick start — working in about 10 minutes
