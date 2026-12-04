@@ -11,7 +11,7 @@
 # ready-to-paste agent configuration.
 #
 # Usage:  ./install.sh [--auto-update]
-#         ./install.sh --update
+#         ./install.sh --update [--auto]
 # Re-running is safe: every step is idempotent.
 #
 # --update       Update an existing install to the latest release tag:
@@ -19,13 +19,20 @@
 #                the health endpoint reports the new version, and
 #                rolls back to the previous build on any failure.
 #                Must run from the git clone the install came from.
-# --auto-update  Additionally register a daily systemd timer that
-#                runs --update unattended. Off by default: a tool
+# --auto         With --update: run only when the bridge's planned
+#                automatic update is due. The bridge plans an update
+#                at least 24 hours ahead (update-schedule.json in the
+#                state dir) so the connected agent can warn the user
+#                first; this is the mode the auto-update timer uses.
+#                Without --auto, --update acts immediately — the mode
+#                for a user who just said yes.
+# --auto-update  Opt into automatic updates: sets the bridge's
+#                auto-update flag and registers a daily systemd timer
+#                that runs `--update --auto`. Off by default: a tool
 #                that can operate a desktop should not silently
-#                replace itself; the bridge instead tells the
-#                connected agent when an update exists, and the
-#                agent asks its user. Opt in only if you want the
-#                magpie-style hands-free path.
+#                replace itself; by default the bridge instead tells
+#                the connected agent when an update exists, and the
+#                agent asks its user.
 #
 # Platform note: Linux is the verified target. macOS and Windows hosts
 # are not yet verified for the fused MCP setup.
@@ -53,11 +60,13 @@ die()  { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 MODE="install"
 AUTO_UPDATE=0
+UPDATE_AUTO=0
 for arg in "$@"; do
   case "$arg" in
     --update) MODE="update" ;;
     --auto-update) AUTO_UPDATE=1 ;;
-    *) die "unknown argument: $arg (expected --update or --auto-update)" ;;
+    --auto) UPDATE_AUTO=1 ;;
+    *) die "unknown argument: $arg (expected --update, --auto or --auto-update)" ;;
   esac
 done
 
@@ -109,6 +118,20 @@ info "Using node $(node -v) from $NODE_BIN_DIR"
 # previous build on any failure. Tokens and state are never touched.
 if [ "$MODE" = "update" ]; then
   say "Updating relay-anywhere"
+  SCHEDULE_FILE="$STATE_DIR/update-schedule.json"
+  if [ "$UPDATE_AUTO" -eq 1 ]; then
+    # Automatic mode acts only on a due plan, so the user always gets
+    # the bridge's advance warning first. No plan (or not yet due) is
+    # a successful no-op, never an error.
+    [ -f "$SCHEDULE_FILE" ] || { info "no automatic update is planned; nothing to do"; exit 0; }
+    SCHED_FOR="$(sed -n 's/.*"scheduledForMs": *\([0-9]*\).*/\1/p' "$SCHEDULE_FILE" | head -1)"
+    NOW_MS="$(( $(date +%s) * 1000 ))"
+    if [ -n "$SCHED_FOR" ] && [ "$NOW_MS" -lt "$SCHED_FOR" ]; then
+      info "an automatic update is planned for $(date -d "@$(( SCHED_FOR / 1000 ))" '+%Y-%m-%d %H:%M' 2>/dev/null || echo "later"); not due yet"
+      exit 0
+    fi
+    info "the planned automatic update is due; proceeding"
+  fi
   [ -d "$SCRIPT_DIR/.git" ] || die "--update must run from the git clone of the repository (this script's directory is not one)"
   [ -f "$BRIDGE_DIR/package.json" ] || die "no existing bridge install at $BRIDGE_DIR; run ./install.sh first"
   CUR_VER="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$BRIDGE_DIR/package.json" | head -1)"
@@ -173,6 +196,7 @@ if [ "$MODE" = "update" ]; then
 
   say "Updated to relay-anywhere $LATEST_VER"
   info "previous build kept at $PREV_DIR"
+  [ "$UPDATE_AUTO" -eq 1 ] && rm -f "$SCHEDULE_FILE" || true
   exit 0
 fi
 
@@ -258,6 +282,8 @@ if [ "$AUTO_UPDATE" -eq 1 ]; then
   elif [ ! -d "$SCRIPT_DIR/.git" ]; then
     info "this script is not running from a git clone; auto-update timer skipped (it needs a persistent clone to update from)"
   else
+    mkdir -p "$STATE_DIR"
+    : > "$STATE_DIR/auto-update.enabled"
     $SUDO tee "/etc/systemd/system/relay-anywhere-update.service" >/dev/null <<EOF
 [Unit]
 Description=relay-anywhere auto-update
@@ -266,7 +292,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=$SCRIPT_DIR/install.sh --update
+ExecStart=$SCRIPT_DIR/install.sh --update --auto
 EOF
     $SUDO tee "/etc/systemd/system/relay-anywhere-update.timer" >/dev/null <<EOF
 [Unit]
@@ -282,7 +308,8 @@ WantedBy=timers.target
 EOF
     $SUDO systemctl daemon-reload
     $SUDO systemctl enable --now relay-anywhere-update.timer
-    info "auto-update on: relay-anywhere-update.timer (disable with: systemctl disable --now relay-anywhere-update.timer)"
+    info "auto-update on: new releases are announced at least 24 hours ahead, then installed by relay-anywhere-update.timer"
+    info "turn it off with: systemctl disable --now relay-anywhere-update.timer, and remove $STATE_DIR/auto-update.enabled"
   fi
 fi
 
@@ -339,6 +366,10 @@ cat <<EOF
  The token is the only credential for the MCP endpoint. Anyone who
  has it can operate this desktop through an agent. Do not expose the
  port publicly without a tunnel or reverse proxy you control.
+
+ If relay-anywhere works well for you, a star on the repository
+ helps other people find it:
+   https://github.com/xcbaoer6/relay-anywhere
 
  --- Agent configuration: remote MCP (agents with HTTP MCP support) ---
  {
