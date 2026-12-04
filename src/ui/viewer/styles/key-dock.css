@@ -187,6 +187,39 @@ ra-key-layer > * {
   display: grid;
   gap: 6px;
 }
+/* A card with a pad is wider than its main grid (the modifier card is
+   2 keys wide over a 10-wide letter pad): centre the grid over the pad. */
+.kd-card:has(.kd-card__pad) .kd-card__grid {
+  width: fit-content;
+  margin-inline: auto;
+}
+/* Letter pad (modifier card): QWERTY rows of small glyph keys under
+   the modifier grid. Rows are centred like a real keyboard's stagger;
+   keys keep their cap width until the card itself runs out of room,
+   then shrink evenly so a row never wraps mid-row. */
+.kd-card__pad {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 8px;
+}
+.kd-card__padrow {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+}
+.kd-card__pad .kd-key {
+  width: var(--kd-pad-cell);
+  height: 44px;
+  flex: 0 1 var(--kd-pad-cell);
+  min-width: 0;
+  border-radius: 9px;
+}
+.kd-key__glyph {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+}
 .kd-tail {
   position: absolute;
   bottom: var(--kd-tail-bottom, 22px);

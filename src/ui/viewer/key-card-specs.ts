@@ -14,6 +14,12 @@
 // - disabled keys stay in the grid (layout never jumps) but cannot be
 //   pressed and show no tip: an action with no counterpart on the
 //   host's platform is disabled there, never substituted.
+// - glyph keys carry their face as text instead of an icon plus a
+//   caption (the modifier card's letter pad).
+// A card may add a pad: a denser second key area under the main grid.
+// The modifier card's pad is the A-Z letter pad — hold a modifier with
+// the sticky keys above it, tap a letter, and the combo fires in
+// place instead of sending the user off to the system keyboard.
 // Shortcut keys carry a semantic `chord` instead of a literal tip:
 // shortcutCardSpec() resolves the chord for the host platform, fills
 // the tip with the combo that will actually be sent, and disables the
@@ -34,6 +40,14 @@ export interface KeySpec {
   wide?: boolean;
   spacer?: boolean;
   disabled?: boolean;
+  glyph?: string;
+}
+
+/** A dense auxiliary key area under a card's main grid, row by row. */
+export interface CardPad {
+  /** Keycap width in px (pad keys shrink evenly on narrow cards). */
+  cell: number;
+  rows: readonly (readonly KeySpec[])[];
 }
 
 /** Empty grid cell (see the spacer note above); never dispatched. */
@@ -44,7 +58,25 @@ export interface CardSpec {
   title: string;
   columns: number;
   keys: readonly KeySpec[];
+  pad?: CardPad;
 }
+
+// The modifier card's letter pad, QWERTY rows generated from the row
+// strings so the 26 letters can never drift out of order. A letter tap
+// sends the letter key through the same chord path as every other
+// discrete key: the pipeline composes it with any sticky-held
+// modifiers and consumes the armed ones afterwards.
+const LETTER_PAD: CardPad = {
+  cell: 32,
+  rows: ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'].map((row) =>
+    [...row].map((letter) => ({
+      action: `letter-${letter.toLowerCase()}`,
+      icon: '',
+      label: letter,
+      glyph: letter,
+    })),
+  ),
+};
 
 export const CARD_SPECS: Record<CardSpec['category'], CardSpec> = {
   mouse: {
@@ -93,6 +125,7 @@ export const CARD_SPECS: Record<CardSpec['category'], CardSpec> = {
       { action: 'mod-shift', icon: 'shift', label: 'Shift' },
       { action: 'mod-meta', icon: 'win', label: 'Win' },
     ],
+    pad: LETTER_PAD,
   },
   shortcut: {
     category: 'shortcut',

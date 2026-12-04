@@ -48,6 +48,18 @@ const MOD_ACTIONS: Record<string, { code: number; label: string }> = {
   'mod-meta': { code: HID_KEYS.MetaLeft!, label: 'Win' },
 };
 
+/** Letter pad actions -> KeyboardEvent.code names (HID codes via
+ * HID_KEYS). A letter goes through host.chord() like any discrete
+ * key: planChord leaves sticky-held modifiers out of the press plan
+ * (they are already down), and the pipeline consumes the armed ones
+ * after the letter lands — locked modifiers stay held. */
+const LETTER_ACTIONS: Record<string, string> = Object.fromEntries(
+  [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((letter) => [
+    `letter-${letter.toLowerCase()}`,
+    `Key${letter}`,
+  ]),
+);
+
 const NAV_ACTIONS: Record<string, string> = {
   'key-escape': 'escape',
   'key-tab': 'tab',
@@ -298,6 +310,11 @@ export class ViewerKeyLayer extends HTMLElement {
       const chord = chordById(nav);
       if (chord) host.chord(chord.codes);
       else if (HID_KEYS[nav] !== undefined) host.chord([HID_KEYS[nav]!]);
+      return;
+    }
+    const letter = LETTER_ACTIONS[action];
+    if (letter) {
+      if (HID_KEYS[letter] !== undefined) host.chord([HID_KEYS[letter]!]);
       return;
     }
     const shortcut = SHORTCUT_ACTIONS[action];

@@ -1,6 +1,8 @@
 // One category card for the key dock: a small floating panel with a
-// header (title, pin toggle, edit placeholder) and a grid of icon keys,
-// with a tail pointing back at the dock category that opened it. The
+// header (title, pin toggle, edit placeholder) and a grid of icon keys
+// (plus an optional dense pad under the grid — the modifier card's
+// letter pad), with a tail pointing back at the dock category that
+// opened it. The
 // card only renders and reports presses; what a press sends is the key
 // layer's business. Press rules follow the design draft: plain keys
 // fire on tap, mouse buttons report press/release phases (a hold is a
@@ -46,6 +48,15 @@ export class ViewerKeyCard extends HTMLElement {
       <div class="kd-card__grid" style="grid-template-columns:repeat(${spec.columns},56px)">
         ${spec.keys.map((key) => this.keyMarkup(key)).join('')}
       </div>
+      ${spec.pad ? `
+      <div class="kd-card__pad" style="--kd-pad-cell:${spec.pad.cell}px">
+        ${spec.pad.rows
+          .map(
+            (row) =>
+              `<div class="kd-card__padrow">${row.map((key) => this.keyMarkup(key)).join('')}</div>`,
+          )
+          .join('')}
+      </div>` : ''}
       <span class="kd-tail" aria-hidden="true"></span>
       <span class="kd-tip" data-tip hidden></span>`;
     this.hidden = false;
@@ -80,6 +91,13 @@ export class ViewerKeyCard extends HTMLElement {
 
   private keyMarkup(key: KeySpec): string {
     if (key.spacer) return '<span class="kd-key kd-key--spacer" aria-hidden="true"></span>';
+    if (key.glyph) {
+      return `
+      <button type="button" class="kd-key kd-key--glyph" data-action="${key.action}"
+        aria-label="字母 ${key.glyph}">
+        <span class="kd-key__glyph">${key.glyph}</span>
+      </button>`;
+    }
     return `
       <button type="button" class="kd-key${key.wide ? ' kd-key--wide' : ''}" data-action="${key.action}"
         aria-label="${key.label}"${key.disabled ? ' disabled aria-disabled="true"' : ''}>
@@ -94,7 +112,7 @@ export class ViewerKeyCard extends HTMLElement {
       this.onPinToggle?.(this.pinned);
     });
     for (const button of this.querySelectorAll<HTMLButtonElement>('[data-action]')) {
-      const key = this.spec!.keys.find((k) => k.action === button.dataset.action)!;
+      const key = this.keyFor(button.dataset.action!)!;
       if (key.disabled) continue;
       if (key.pressPhase) this.bindPressPhase(button, key);
       else if (key.tip) this.bindTipKey(button, key);
@@ -102,6 +120,15 @@ export class ViewerKeyCard extends HTMLElement {
         button.addEventListener('click', () => this.onAction?.(key.action));
       }
     }
+  }
+
+  /** Find a key by action across the main grid and the pad rows. */
+  private keyFor(action: string): KeySpec | undefined {
+    const spec = this.spec!;
+    return (
+      spec.keys.find((k) => k.action === action) ??
+      spec.pad?.rows.flat().find((k) => k.action === action)
+    );
   }
 
   connectedCallback(): void {
