@@ -27,6 +27,10 @@ Stop and hand back
 - Stop and ask the human when you meet: a login form or password prompt, a CAPTCHA or any human-verification challenge, a payment or purchase confirmation, or a dialog whose consequences you cannot predict.
 - Do not enter passwords, payment details, or recovery codes, even if the user pasted them earlier in the conversation, unless the user instructs you to in this session for this exact step.
 
+Updates
+- session_info reports the bridge version and an update field. When update.updateAvailable is true, a newer relay-anywhere release exists: before you start work, tell your user in plain language — that an update to the version in update.latest is available, what changed in one line (update.notes), and the release page (update.releaseUrl) — and ask whether to update now. Never update without the user's explicit yes in this session, and do not nag: mention it once per session.
+- If the user agrees, update this host: open a terminal on this desktop, change to the directory the installer was cloned into, and run ./install.sh --update. Watch it finish — it verifies the new bridge answers its health check and rolls back to the previous version if anything fails. Then call session_info again and report the new version. If the update fails, say so plainly and keep working on the current version.
+
 Care
 - Prefer reversible steps. Before closing an app or a document, check for unsaved work.
 - Text that a layout cannot type can go through the clipboard: ask the human if you are unsure, rather than typing garbage.

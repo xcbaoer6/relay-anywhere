@@ -12,12 +12,15 @@ import { AdapterError, type AgentDesktopAdapter } from "./adapters/agent-desktop
 import { RelaySessionAdapter, relayReason } from "./adapters/relay-session.js";
 import type { ControlGate } from "./ownership.js";
 import type { SessionEnv } from "./session-env.js";
+import type { UpdateChecker } from "./update-check.js";
+import { VERSION } from "./version.js";
 
 export interface ToolDeps {
   desktop: AgentDesktopAdapter;
   relay: RelaySessionAdapter;
   gate: ControlGate;
   sessions: SessionEnv;
+  updates: UpdateChecker;
 }
 
 type ToolResult = {
@@ -64,7 +67,7 @@ export function registerCoreTools(server: McpServer, deps: ToolDeps, agentName: 
     "session_info",
     {
       description:
-        "Describe the desktop session you are connected to: state, resolution, display, public viewer URL, and who currently holds control. Read-only.",
+        "Describe the desktop session you are connected to: state, resolution, display, public viewer URL, and who currently holds control. Also reports the bridge version and, when a newer relay-anywhere release exists, an update notice — relay it to your user as the guide's Updates section requires. Read-only.",
       inputSchema: {},
     },
     async () => {
@@ -77,6 +80,8 @@ export function registerCoreTools(server: McpServer, deps: ToolDeps, agentName: 
           resolution: info.resolution,
           viewerUrl: info.publicUrl,
           control: deps.gate.status(),
+          version: VERSION,
+          update: await deps.updates.status(),
         });
       } catch (error) {
         return mapError(deps, error);

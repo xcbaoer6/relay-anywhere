@@ -1,1 +1,28 @@
-{"author":"Sift Bao (https://github.com/xcbaoer6)","bin":{"relay-anywhere-mcp":"dist/shim.js","relay-anywhere-mcp-bridge":"dist/server.js"},"dependencies":{"@modelcontextprotocol/sdk":"1.32.2","screen-relay":"0.1.6","zod":"^3.25.0"},"description":"MCP gateway for relay-anywhere: lets an AI agent operate a screen-relay desktop through agent-desktop semantics with screen-relay pixel fallback, under the relay token and single-controller rules.","devDependencies":{"@types/node":"^22.0.0","typescript":"^5.7.0"},"engines":{"node":">=22"},"license":"AGPL-3.0-only","name":"relay-anywhere-mcp","scripts":{"build":"tsc -p tsconfig.json","start":"node dist/server.js"},"type":"module","version":"0.2.0"}
+{
+  "author": "Sift Bao (https://github.com/xcbaoer6)",
+  "bin": {
+    "relay-anywhere-mcp": "dist/shim.js",
+    "relay-anywhere-mcp-bridge": "dist/server.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "screen-relay": "0.1.6",
+    "zod": "^3.25.0"
+  },
+  "description": "MCP gateway for relay-anywhere: lets an AI agent operate a screen-relay desktop through agent-desktop semantics with screen-relay pixel fallback, under the relay token and single-controller rules.",
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "AGPL-3.0-only",
+  "name": "relay-anywhere-mcp",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js"
+  },
+  "type": "module",
+  "version": "0.2.1"
+}

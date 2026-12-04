@@ -24,8 +24,8 @@ import { ControlGate } from "./ownership.js";
 import { GUIDE } from "./guide.js";
 import { registerCoreTools, type ToolDeps } from "./tools.js";
 import { registerActionTools } from "./actions.js";
-
-const VERSION = "0.2.0";
+import { VERSION } from "./version.js";
+import { UpdateChecker } from "./update-check.js";
 
 function runTokenCli(store: TokenStore, argv: string[]): boolean {
   if (argv[0] !== "token") return false;
@@ -76,6 +76,7 @@ async function main(): Promise<void> {
     relay: new RelaySessionAdapter(sessions),
     gate: null as unknown as ControlGate,
     sessions,
+    updates: new UpdateChecker(config.stateDir),
   };
   deps.gate = new ControlGate(deps.relay);
 
