@@ -48,7 +48,7 @@ Cloudflare Tunnel route instead.
    with `tailscale status`:
 
    ```sh
-   screen-relay up -d --public https://desktop.example-tailnet.ts.net
+   screen-relay up -d --audio-output off --mic off --public https://desktop.example-tailnet.ts.net
    ```
 
 5. **Publish the combined origin inside the tailnet with Serve:**

@@ -9,12 +9,11 @@
 // `control_taken`, and this adapter surfaces that reason unchanged.
 
 import { readFileSync } from "node:fs";
-import { connect, createClient, RelayError } from "screen-relay";
+import { connect, createClient, RelayError, type Session } from "screen-relay";
 import type { SessionEnv } from "../session-env.js";
 import { parseCombo } from "../hid-keys.js";
 
-type ControlSession = Awaited<ReturnType<typeof connect>>;
-type InputEvent = Parameters<ControlSession["input"]>[0];
+type InputEvent = Parameters<Session["input"]>[0];
 
 export function relayReason(error: unknown): string | null {
   if (error instanceof RelayError) return error.reason;
@@ -22,7 +21,7 @@ export function relayReason(error: unknown): string | null {
 }
 
 export class RelaySessionAdapter {
-  private session: ControlSession | null = null;
+  private session: Session | null = null;
 
   constructor(private readonly sessions: SessionEnv) {}
 
@@ -43,7 +42,7 @@ export class RelaySessionAdapter {
       return { width: this.session.surface.width, height: this.session.surface.height };
     }
     const creds = await this.engineCreds();
-    this.session = await connect(creds);
+    this.session = await connect({ ...creds, audio: false });
     return { width: this.session.surface.width, height: this.session.surface.height };
   }
 
@@ -67,7 +66,7 @@ export class RelaySessionAdapter {
     return false;
   }
 
-  private requireSession(): ControlSession {
+  private requireSession(): Session {
     if (!this.session) {
       throw new RelayError("invalid_input", "no control session is open");
     }

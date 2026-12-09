@@ -65,12 +65,11 @@ MCP 服务：你自己的 AI agent 连上它，就能操作你在浏览器里看
 [screen-relay](https://github.com/vercel-labs/screen-relay) 引擎；再加上你手边
 随便一个浏览器。客户端不用装，账号不用注册。
 
-1. **在主机上把桌面会话跑起来。** 照 screen-relay 自己的指南装好、启动。
-   先就这么起着——第 3 步会让它换个公网地址再重启一次：
+1. **在主机上把桌面会话跑起来。** 照 screen-relay 的指南安装 0.2.0 或更高版本。
+   启动时关闭桌面音频和麦克风。第 3 步会加上公网地址再启动：
 
    ```sh
-   screen-relay up -d
-   screen-relay status --show-token   # note the session token
+   screen-relay up -d --audio-output off --mic off
    ```
 
 2. **把门户构建出来**（在主机上构建，或者在哪儿构建好把 `dist/` 拷过去都行）。
@@ -89,10 +88,11 @@ MCP 服务：你自己的 AI agent 连上它，就能操作你在浏览器里看
 
    ```sh
    screen-relay down
-   screen-relay up -d --public https://example.com
+   screen-relay up -d --audio-output off --mic off --public https://example.com
+   screen-relay status --show-token   # 记下会话令牌
    ```
 
-4. **打开门户，把会话加上。** 把第 1 步拿到的令牌拼在地址后面
+4. **打开门户，把会话加上。** 把第 3 步拿到的令牌拼在地址后面
    ——`https://example.com/#token=<token>`——打开它：门户会自动把这个源
    下面的引擎登记成它的本机会话。登记过一次，之后在同一个浏览器里直接开
    裸地址就行。（也可以打开裸地址，点**添加会话**（Add session），引擎
@@ -169,7 +169,7 @@ node /opt/relay-anywhere/mcp-bridge/dist/server.js token revoke <id 或名字>
    监听地址保持默认的回环就行，Caddy 在同一台主机上，够得着。
 
    ```sh
-   screen-relay up -d --public https://example.com
+   screen-relay up -d --audio-output off --mic off --public https://example.com
    ```
 
    引擎会认你为浏览器请求配的那个源。细节看

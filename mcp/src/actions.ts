@@ -146,8 +146,8 @@ export function registerActionTools(server: McpServer, deps: ToolDeps): void {
     },
     async ({ text }) => pointer(async () => {
       if (text === "") return;
-      // screen-relay 0.1.6 reuses temporary X11 keycodes during text input.
-      // agent-desktop 1.4.0 verifies delivery to a known text field.
+      // screen-relay reuses temporary X11 keycodes during text input.
+      // agent-desktop can target an editable accessibility element.
       if (
         Buffer.byteLength(text, "utf8") <= MAX_TYPE_STDIN_BYTES &&
         (await deps.sessions.get()).backend === "x11"

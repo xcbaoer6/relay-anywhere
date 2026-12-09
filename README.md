@@ -78,12 +78,11 @@ host, and **any browser** on the side doing the controlling. No client app
 to install, no account to create.
 
 1. **Start the desktop session on the host.** Install screen-relay by
-   following its own guide, then start it. For now, start it plainly —
-   you will restart it with its public address in step 3:
+   following its own guide (version 0.2.0 or newer), then start it with
+   desktop audio and microphone access disabled. Step 3 adds the public address:
 
    ```sh
-   screen-relay up -d
-   screen-relay status --show-token   # note the session token
+   screen-relay up -d --audio-output off --mic off
    ```
 
 2. **Build the portal** (on the host, or anywhere, then copy `dist/`
@@ -104,11 +103,12 @@ to install, no account to create.
 
    ```sh
    screen-relay down
-   screen-relay up -d --public https://example.com
+   screen-relay up -d --audio-output off --mic off --public https://example.com
+   screen-relay status --show-token   # note the session token
    ```
 
 4. **Open the portal and add the session.** Append the token from
-   step 1 to your address as a fragment — `https://example.com/#token=<token>`
+   step 3 to your address as a fragment — `https://example.com/#token=<token>`
    — and open it: the portal registers this origin's engine as its
    local session automatically, and the plain address keeps working
    in that browser from then on. (Equivalently, open the plain address
@@ -195,7 +195,7 @@ host as the engine and point your HTTPS hostname to Caddy.
    because Caddy runs on the same host.
 
    ```sh
-   screen-relay up -d --public https://example.com
+   screen-relay up -d --audio-output off --mic off --public https://example.com
    ```
 
    The engine accepts the configured origin for browser requests. See

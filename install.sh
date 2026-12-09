@@ -41,7 +41,7 @@
 set -euo pipefail
 
 # Pinned dependency versions (lock-step with mcp/package.json).
-SCREEN_RELAY_VERSION="0.1.6"
+SCREEN_RELAY_VERSION="0.2.0"
 AGENT_DESKTOP_VERSION="1.4.0"
 # Node is pinned, not "latest 22.x": the npm bundled with some later
 # 22.x releases cannot install packages at all (its minizlib breaks
@@ -273,7 +273,7 @@ say "Starting the desktop session"
 if screen-relay status --json 2>/dev/null | grep -q '"running":true'; then
   info "session already running"
 else
-  screen-relay up --detach
+  screen-relay up --detach --audio-output off --mic off
 fi
 
 # ------------------------------------------------------------ Bridge service

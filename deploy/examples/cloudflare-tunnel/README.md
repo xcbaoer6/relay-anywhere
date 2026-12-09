@@ -38,7 +38,7 @@ Cloudflare. Both are free for this use.
    match the hostname you will use in step 4, exactly:
 
    ```sh
-   screen-relay up -d --public https://desktop.example.com
+   screen-relay up -d --audio-output off --mic off --public https://desktop.example.com
    ```
 
 4. **Create the tunnel and point your hostname at it:**
@@ -82,7 +82,7 @@ engine with that exact address so the origins line up:
 
 ```sh
 screen-relay down
-screen-relay up -d --public https://<words>.trycloudflare.com
+screen-relay up -d --audio-output off --mic off --public https://<words>.trycloudflare.com
 ```
 
 Then open `https://<words>.trycloudflare.com/#token=<token>` — the
