@@ -9,6 +9,7 @@ export interface SessionInfo {
   name: string;
   state: string;
   running: boolean;
+  backend?: string;
   display: string;
   xauthority: string;
   resolution: string;
@@ -23,6 +24,7 @@ interface StatusJson {
     name?: string;
     state?: string;
     running?: boolean;
+    backend?: string;
     display?: string;
     xauthority?: string;
     resolution?: string;
@@ -79,6 +81,7 @@ export class SessionEnv {
       name: s.name ?? "default",
       state: s.state ?? "unknown",
       running: s.running === true,
+      backend: s.backend,
       display: s.display,
       xauthority: s.xauthority ?? "",
       resolution: s.resolution ?? "",

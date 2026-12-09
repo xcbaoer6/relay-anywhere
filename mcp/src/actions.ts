@@ -8,6 +8,7 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { mapError, textResult, type ToolDeps } from "./tools.js";
+import { MAX_TYPE_STDIN_BYTES } from "./adapters/agent-desktop.js";
 
 const refArg = z.string().describe("Qualified ref from a snapshot, like @abc:e12");
 
@@ -139,10 +140,27 @@ export function registerActionTools(server: McpServer, deps: ToolDeps): void {
   server.registerTool(
     "pointer_type",
     {
-      description: "Type text through the relay channel at whatever element currently has focus. Click the target first. Requires control.",
+      description:
+        "Type text at the currently focused element. Click the target first. On X11, can use a focused accessible text field. Requires control.",
       inputSchema: { text: z.string() },
     },
-    async ({ text }) => pointer(() => deps.relay.typeText(text))(),
+    async ({ text }) => pointer(async () => {
+      if (text === "") return;
+      // screen-relay 0.1.6 reuses temporary X11 keycodes during text input.
+      // agent-desktop 1.4.0 verifies delivery to a known text field.
+      if (
+        Buffer.byteLength(text, "utf8") <= MAX_TYPE_STDIN_BYTES &&
+        (await deps.sessions.get()).backend === "x11"
+      ) {
+        const field = await deps.desktop.findFocusedTextField();
+        if (field) {
+          await deps.gate.requireAgentControl(true);
+          await deps.desktop.type(field, text);
+          return;
+        }
+      }
+      await deps.relay.typeText(text);
+    })(),
   );
 
   server.registerTool(
