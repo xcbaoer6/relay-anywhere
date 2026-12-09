@@ -16,10 +16,10 @@ browser entry point, no per-platform client apps.
 
 ## Status
 
-**v0.3.1 is released** — the phone viewer layout update: a tighter
-portrait control deck, picture fit fixed in both orientations, and a
-top bar that tucks into a draggable ball while you operate. It builds
-on v0.3.0_2; the MCP bridge described below carries over unchanged.
+**v0.3.2 is released.** It improves text input in focused X11 fields
+and lets MCP clients reinitialize when a bridge restart invalidates
+their session.
+
 relay-anywhere ships an MCP server that lets your own AI agent operate
 the same desktop you watch in the browser:
 
@@ -64,10 +64,10 @@ The verified paths now are:
 4. An agent connected over MCP operating the same desktop under the
    same single-owner rule, with screenshot evidence for its work.
 
-Both paths were exercised end to end against a real screen-relay engine
-through a public tunnel address for this release; see the
-[v0.3.1 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.3.1)
-for what is included and the known limitations, stated plainly.
+The browser and MCP paths were tested against a real screen-relay
+engine on Linux. See the
+[v0.3.2 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.3.2)
+for changes and known limitations.
 
 ## Quick start — working in about 10 minutes
 
