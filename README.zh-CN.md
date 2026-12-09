@@ -15,8 +15,7 @@ AI 智能体也好，都能看、能点、能打字、能截图。
 
 ## 状态
 
-**v0.3.2 已发布。** 这一版改善了 X11 已聚焦文本框中的输入，MCP 桥重启后，
-客户端可以在旧会话失效时重新建立会话。
+**v0.3.3 已发布。** 这一版改善了 Linux X11 下 Chromium 的键盘输入稳定性。
 
 relay-anywhere 自带一个
 MCP 服务：你自己的 AI agent 连上它，就能操作你在浏览器里看着的同一块
@@ -56,8 +55,7 @@ MCP 服务：你自己的 AI agent 连上它，就能操作你在浏览器里看
    干完活带图交卷。
 
 浏览器和 MCP 两条链路都在 Linux 上用真实的 screen-relay 引擎做了验证。
-本版变更和已知限制见
-[v0.3.2 发布说明](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.3.2)。
+本版变更见 [v0.3.3 发布说明](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.3.3)。
 
 ## 快速上手——大约 10 分钟跑通
 
@@ -128,8 +126,8 @@ MCP 桥跑在主机上、贴着桌面会话，给 agent 的是一整套操作桌
 ./install.sh
 ```
 
-脚本会装好 Node.js 22（缺了才装）、锁定版本的 `screen-relay` 和
-`agent-desktop`，把 `mcp/` 里的桥构建好、注册成 systemd 服务，
+脚本会装好 Node.js 22（缺了才装）和锁定版本的 `screen-relay`，
+构建自带 `agent-desktop` 的 MCP 桥并注册成 systemd 服务，
 拉起桌面会话，自检，最后打印你需要的一切：观看链接、MCP 地址
 （默认 `http://127.0.0.1:8090/mcp`）、令牌，以及两种 agent 配置——
 支持 HTTP MCP 的 agent 用远程版，只认 stdio 的用仓库自带的垫片

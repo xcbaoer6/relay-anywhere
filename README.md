@@ -16,9 +16,7 @@ browser entry point, no per-platform client apps.
 
 ## Status
 
-**v0.3.2 is released.** It improves text input in focused X11 fields
-and lets MCP clients reinitialize when a bridge restart invalidates
-their session.
+**v0.3.3 is released.** It improves Chromium keyboard input stability on Linux X11.
 
 relay-anywhere ships an MCP server that lets your own AI agent operate
 the same desktop you watch in the browser:
@@ -66,8 +64,7 @@ The verified paths now are:
 
 The browser and MCP paths were tested against a real screen-relay
 engine on Linux. See the
-[v0.3.2 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.3.2)
-for changes and known limitations.
+[v0.3.3 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.3.3).
 
 ## Quick start — working in about 10 minutes
 
@@ -147,8 +144,8 @@ an agent a single tool surface for the whole desktop:
 ./install.sh
 ```
 
-The script installs Node.js 22 if needed, `screen-relay` and
-`agent-desktop` (pinned), builds the bridge in `mcp/`, registers it as a
+The script installs Node.js 22 if needed and the pinned `screen-relay`,
+builds the MCP bridge in `mcp/` with its bundled `agent-desktop`, registers it as a
 systemd service, starts the desktop session, runs self-checks, issues
 the first MCP token and prints everything you need: the watch link, the
 MCP endpoint (`http://127.0.0.1:8090/mcp` by default), the token, and

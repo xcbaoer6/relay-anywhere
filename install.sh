@@ -42,7 +42,6 @@ set -euo pipefail
 
 # Pinned dependency versions (lock-step with mcp/package.json).
 SCREEN_RELAY_VERSION="0.2.0"
-AGENT_DESKTOP_VERSION="1.4.0"
 # Node is pinned, not "latest 22.x": the npm bundled with some later
 # 22.x releases cannot install packages at all (its minizlib breaks
 # under that Node build), while 22.12.0 is verified end to end.
@@ -199,12 +198,11 @@ if [ "$MODE" = "update" ]; then
 
   UPDATE_OK=0
   (
-    set -e
-    git -C "$SCRIPT_DIR" checkout --quiet "$LATEST_TAG"
-    $SUDO tar -cf - -C "$SCRIPT_DIR/mcp" --exclude=node_modules --exclude=dist . | $SUDO tar -xf - -C "$BRIDGE_DIR"
-    cd "$BRIDGE_DIR"
-    $SUDO env PATH="$PATH" npm install --no-audit --no-fund
-    $SUDO env PATH="$PATH" npm run build
+    git -C "$SCRIPT_DIR" checkout --quiet "$LATEST_TAG" &&
+    $SUDO tar -cf - -C "$SCRIPT_DIR/mcp" --exclude=node_modules --exclude=dist . | $SUDO tar -xf - -C "$BRIDGE_DIR" &&
+    cd "$BRIDGE_DIR" &&
+    $SUDO env PATH="$PATH" npm install --no-audit --no-fund &&
+    $SUDO env PATH="$PATH" npm run build &&
     $SUDO env PATH="$PATH" npm prune --omit=dev --no-audit --no-fund
   ) && UPDATE_OK=1
 
@@ -231,8 +229,8 @@ if [ "$MODE" = "update" ]; then
 fi
 
 # ------------------------------------------------------- Global CLI tools
-say "Installing screen-relay@${SCREEN_RELAY_VERSION} and agent-desktop@${AGENT_DESKTOP_VERSION}"
-npm install -g "screen-relay@${SCREEN_RELAY_VERSION}" "agent-desktop@${AGENT_DESKTOP_VERSION}"
+say "Installing screen-relay@${SCREEN_RELAY_VERSION}"
+npm install -g "screen-relay@${SCREEN_RELAY_VERSION}"
 GLOBAL_BIN_DIR="$(npm prefix -g)/bin"
 export PATH="$GLOBAL_BIN_DIR:$PATH"
 

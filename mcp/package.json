@@ -6,6 +6,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
+    "@xcbaoer6/agent-desktop-linux": "https://github.com/xcbaoer6/relay-anywhere/releases/download/v0.3.3/agent-desktop-linux-b9aee913.tgz",
     "screen-relay": "0.2.0",
     "zod": "4.6.7"
   },
@@ -24,5 +25,5 @@
     "start": "node dist/server.js"
   },
   "type": "module",
-  "version": "0.3.2"
+  "version": "0.3.3"
 }

@@ -1,6 +1,10 @@
 // Bridge configuration, resolved once from the environment.
 // Every knob has a default that matches a standard host install.
 
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+
 export interface BridgeConfig {
   /** Port the bridge binds on localhost. The public route is the deploy layer's job. */
   port: number;
@@ -21,12 +25,20 @@ function envInt(name: string, fallback: number): number {
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
+function defaultAgentDesktopBin(): string {
+  const { platform, arch } = process;
+  if (platform === "linux" && (arch === "x64" || arch === "arm64")) {
+    return require.resolve(`@xcbaoer6/agent-desktop-linux/bin/${arch}/agent-desktop`);
+  }
+  return "agent-desktop";
+}
+
 export function loadConfig(): BridgeConfig {
   const home = process.env.HOME ?? ".";
   return {
     port: envInt("RELAY_MCP_PORT", 8090),
     stateDir: process.env.RELAY_MCP_STATE_DIR ?? `${home}/.relay-anywhere-mcp`,
-    agentDesktopBin: process.env.AGENT_DESKTOP_BIN ?? "agent-desktop",
+    agentDesktopBin: process.env.AGENT_DESKTOP_BIN ?? defaultAgentDesktopBin(),
     screenRelayBin: process.env.SCREEN_RELAY_BIN ?? "screen-relay",
     adapterTimeoutMs: envInt("RELAY_MCP_ADAPTER_TIMEOUT_MS", 30_000),
   };
