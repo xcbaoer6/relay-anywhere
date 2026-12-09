@@ -6,12 +6,16 @@
 #   - screen-relay      (desktop session + watch/control engine)
 #   - agent-desktop     (accessibility-tree semantic control)
 #   - relay-anywhere MCP bridge (this repo's mcp/ package, as a service)
+#   - the desktop browser (this repo's browser/ component: a browser
+#     with a pinned device identity and a persistent profile, opened
+#     inside the session with the `relay-browser` command)
 # then starts the session, runs self-checks, issues the first MCP token
 # and prints the watch link, the MCP endpoint, the token and a
 # ready-to-paste agent configuration.
 #
-# Usage:  ./install.sh [--auto-update]
+# Usage:  ./install.sh [--auto-update] [--no-browser]
 #         ./install.sh --update [--auto]
+# --no-browser   Skip the desktop browser component.
 # Re-running is safe: every step is idempotent.
 #
 # --update       Update an existing install to the latest release tag:
@@ -52,6 +56,7 @@ REPO_URL="https://github.com/xcbaoer6/relay-anywhere.git"
 INSTALL_DIR="${RELAY_INSTALL_DIR:-/opt/relay-anywhere}"
 BRIDGE_DIR="$INSTALL_DIR/mcp-bridge"
 STATE_DIR="$HOME/.relay-anywhere-mcp"
+BROWSER_HOME="${RELAY_BROWSER_HOME:-$HOME/.relay-anywhere/browser}"
 SERVICE_NAME="relay-mcp-bridge"
 
 say()  { printf '\n== %s ==\n' "$*"; }
@@ -61,12 +66,14 @@ die()  { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 MODE="install"
 AUTO_UPDATE=0
 UPDATE_AUTO=0
+BROWSER=1
 for arg in "$@"; do
   case "$arg" in
     --update) MODE="update" ;;
     --auto-update) AUTO_UPDATE=1 ;;
     --auto) UPDATE_AUTO=1 ;;
-    *) die "unknown argument: $arg (expected --update, --auto or --auto-update)" ;;
+    --no-browser) BROWSER=0 ;;
+    *) die "unknown argument: $arg (expected --update, --auto, --auto-update or --no-browser)" ;;
   esac
 done
 
@@ -302,6 +309,32 @@ else
     > "$STATE_DIR/bridge.log" 2>&1 &
 fi
 
+# ------------------------------------------------------- Desktop browser
+if [ "$BROWSER" -eq 1 ]; then
+  say "Installing the desktop browser"
+  BROWSER_DIR="$INSTALL_DIR/browser"
+  $SUDO mkdir -p "$BROWSER_DIR"
+  $SUDO tar -cf - -C "$SRC_DIR/browser" --exclude=__pycache__ . | $SUDO tar -xf - -C "$BROWSER_DIR"
+  $SUDO chmod +x "$BROWSER_DIR/relay-browser.sh"
+  command -v python3 >/dev/null 2>&1 \
+    || die "python3 not found (the desktop browser needs python3 >= 3.10; rerun with --no-browser to skip it)"
+  mkdir -p "$BROWSER_HOME"
+  if [ ! -x "$BROWSER_HOME/venv/bin/python" ]; then
+    python3 -m venv "$BROWSER_HOME/venv" \
+      || die "python3 -m venv failed (install the python3-venv package, or rerun with --no-browser)"
+  fi
+  "$BROWSER_HOME/venv/bin/pip" install --quiet --upgrade pip
+  "$BROWSER_HOME/venv/bin/pip" install --quiet -r "$BROWSER_DIR/requirements.txt"
+  # Browser build download; fetch is idempotent and skips when present.
+  "$BROWSER_HOME/venv/bin/python" -m camoufox fetch
+  # Pin the device identity now, so the first session already presents it.
+  "$BROWSER_HOME/venv/bin/python" "$BROWSER_DIR/identity.py" "$BROWSER_HOME" >/dev/null
+  $SUDO ln -sf "$BROWSER_DIR/relay-browser.sh" "$GLOBAL_BIN_DIR/relay-browser"
+  info "desktop browser: relay-browser (identity pinned in $BROWSER_HOME)"
+else
+  info "desktop browser skipped (--no-browser)"
+fi
+
 # ------------------------------------------- Auto-update timer (opt-in)
 if [ "$AUTO_UPDATE" -eq 1 ]; then
   say "Registering the auto-update timer (every 10 minutes)"
@@ -364,6 +397,12 @@ printf '%s' "$SESSION_JSON" | grep -q '"running":true' \
   || die "desktop session is not running"
 info "desktop session: running"
 
+if [ "$BROWSER" -eq 1 ]; then
+  [ -f "$BROWSER_HOME/identity.json" ] \
+    && info "desktop browser: identity pinned" \
+    || info "desktop browser: identity will be pinned on first launch"
+fi
+
 # ------------------------------------------------------------------ Token
 say "Issuing the first MCP token"
 TOKEN_JSON="$("$NODE_BIN_DIR/node" "$BRIDGE_DIR/dist/server.js" token issue --name default)"
@@ -394,6 +433,9 @@ cat <<EOF
  The token is the only credential for the MCP endpoint. Anyone who
  has it can operate this desktop through an agent. Do not expose the
  port publicly without a tunnel or reverse proxy you control.
+
+ Desktop browser (pinned device identity, persistent profile):
+   relay-browser
 
  If relay-anywhere works well for you, a star on the repository
  helps other people find it:
