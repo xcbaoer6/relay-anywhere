@@ -138,8 +138,18 @@ async function main(): Promise<void> {
         res.end(JSON.stringify({ error: "unauthorized" }));
         return;
       }
-      const sessionId = req.headers["mcp-session-id"] as string | undefined;
-      let transport = sessionId ? transports.get(sessionId) : undefined;
+      const sessionId = req.headers["mcp-session-id"];
+      let transport = typeof sessionId === "string" ? transports.get(sessionId) : undefined;
+      if (sessionId !== undefined && !transport) {
+        // Streamable HTTP uses 404 to tell clients to initialize a new session.
+        res.writeHead(404, { "content-type": "application/json" });
+        res.end(JSON.stringify({
+          jsonrpc: "2.0",
+          id: null,
+          error: { code: -32001, message: "Session not found" },
+        }));
+        return;
+      }
       const body = req.method === "POST" ? await readBody(req) : undefined;
       if (!transport) {
         if (req.method !== "POST" || !isInitializeRequest(body)) {
