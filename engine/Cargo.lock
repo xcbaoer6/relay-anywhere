@@ -112,7 +112,7 @@ dependencies = [
 
 [[package]]
 name = "flate2"
-version = "1.1.11"
+version = "1.1.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4"
 dependencies = [
@@ -356,7 +356,7 @@ dependencies = [
 
 [[package]]
 name = "relay-engine-audio-pulse"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "relay-engine-ports",
  "relay-engine-protocol",
@@ -364,7 +364,7 @@ dependencies = [
 
 [[package]]
 name = "relay-engine-capture-x11"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "libc",
  "relay-engine-ports",
@@ -373,7 +373,7 @@ dependencies = [
 
 [[package]]
 name = "relay-engine-clipboard-x11"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "relay-engine-ports",
  "x11rb",
@@ -381,7 +381,7 @@ dependencies = [
 
 [[package]]
 name = "relay-engine-encode-ffmpeg"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "libc",
  "relay-engine-ports",
@@ -389,14 +389,14 @@ dependencies = [
 
 [[package]]
 name = "relay-engine-files-fs"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "relay-engine-ports",
 ]
 
 [[package]]
 name = "relay-engine-input-linux"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "libc",
  "relay-engine-ports",
@@ -406,18 +406,18 @@ dependencies = [
 
 [[package]]
 name = "relay-engine-ports"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "relay-engine-protocol",
 ]
 
 [[package]]
 name = "relay-engine-protocol"
-version = "1.1.1"
+version = "1.1.2"
 
 [[package]]
 name = "relay-engine-server"
-version = "1.1.1"
+version = "1.1.2"
 dependencies = [
  "base64",
  "futures-util",
