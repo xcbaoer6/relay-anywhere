@@ -257,7 +257,9 @@ if [ "$MODE" = "update" ]; then
     cd "$BRIDGE_DIR" &&
     $SUDO env PATH="$PATH" npm install --no-audit --no-fund &&
     $SUDO env PATH="$PATH" npm run build &&
-    $SUDO env PATH="$PATH" npm prune --omit=dev --no-audit --no-fund
+    $SUDO env PATH="$PATH" npm prune --omit=dev --no-audit --no-fund &&
+    { node node_modules/agent-browser/bin/agent-browser.js install >/dev/null 2>&1 || true; } &&
+    { [ -f "$STATE_DIR/models/icon-detect.onnx" ] || { mkdir -p "$STATE_DIR/models" && curl -fsSL -o "$STATE_DIR/models/icon-detect.onnx" "https://raw.githubusercontent.com/88plug/screen-mcp/main/models/onnx/model.onnx" || true; }; }
   ) && UPDATE_OK=1
 
   if [ "$UPDATE_OK" -eq 1 ]; then
@@ -317,6 +319,18 @@ $SUDO tar -cf - -C "$SRC_DIR/mcp" --exclude=node_modules --exclude=dist . | $SUD
 ( cd "$BRIDGE_DIR" && $SUDO env PATH="$PATH" npm install --no-audit --no-fund \
     && $SUDO env PATH="$PATH" npm run build \
     && $SUDO env PATH="$PATH" npm prune --omit=dev --no-audit --no-fund )
+# Browser element-list tools need a Chrome build; fetch it once.
+# Failure is non-fatal: desktop tools still work, browser_* reports it.
+# Visual marks model (OmniParser icon_detect, MIT weights, ONNX export).
+mkdir -p "$STATE_DIR/models"
+if [ ! -f "$STATE_DIR/models/icon-detect.onnx" ]; then
+  curl -fsSL -o "$STATE_DIR/models/icon-detect.onnx" \
+    "https://raw.githubusercontent.com/88plug/screen-mcp/main/models/onnx/model.onnx" \
+    || info "marks model download failed; screen_marks will report it until the file exists"
+fi
+say "Fetching the browser for element-list tools"
+( cd "$BRIDGE_DIR" && node node_modules/agent-browser/bin/agent-browser.js install ) \
+  || info "browser download failed; browser_* tools will report it until 'agent-browser install' succeeds"
 mkdir -p "$STATE_DIR"
 chmod 700 "$STATE_DIR" || true
 

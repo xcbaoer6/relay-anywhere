@@ -7,13 +7,17 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
     "@xcbaoer6/agent-desktop-linux": "https://github.com/xcbaoer6/relay-anywhere/releases/download/v0.3.3/agent-desktop-linux-b9aee913.tgz",
+    "agent-browser": "0.45.0",
+    "onnxruntime-node": "1.31.1",
+    "pngjs": "7.0.0",
     "screen-relay": "0.2.0",
     "zod": "4.6.7"
   },
   "description": "MCP gateway for relay-anywhere: lets an AI agent operate a screen-relay desktop through agent-desktop semantics with screen-relay pixel fallback, under the relay token and single-controller rules.",
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "typescript": "^5.7.0"
+    "@types/node": "22.0.0",
+    "@types/pngjs": "6.0.5",
+    "typescript": "5.7.0"
   },
   "engines": {
     "node": ">=22"

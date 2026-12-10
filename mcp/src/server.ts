@@ -21,11 +21,15 @@ import { loadConfig } from "./config.js";
 import { TokenStore } from "./tokens.js";
 import { SessionEnv } from "./session-env.js";
 import { AgentDesktopAdapter } from "./adapters/agent-desktop.js";
+import { AgentBrowserAdapter } from "./adapters/agent-browser.js";
+import { MarksAdapter } from "./adapters/marks.js";
 import { RelaySessionAdapter } from "./adapters/relay-session.js";
 import { ControlGate } from "./ownership.js";
 import { GUIDE } from "./guide.js";
 import { registerCoreTools, type ToolDeps } from "./tools.js";
 import { registerActionTools } from "./actions.js";
+import { registerBrowserTools } from "./browser-tools.js";
+import { registerMarksTools } from "./marks-tools.js";
 import { VERSION } from "./version.js";
 import { UpdateChecker } from "./update-check.js";
 
@@ -64,6 +68,8 @@ function buildMcpServer(deps: ToolDeps, agentName: string): McpServer {
   );
   registerCoreTools(server, deps, agentName);
   registerActionTools(server, deps);
+  registerBrowserTools(server, deps);
+  registerMarksTools(server, deps);
   return server;
 }
 
@@ -75,6 +81,9 @@ async function main(): Promise<void> {
   const sessions = new SessionEnv(config.screenRelayBin, config.adapterTimeoutMs);
   const deps: ToolDeps = {
     desktop: new AgentDesktopAdapter(config.agentDesktopBin, sessions, config.adapterTimeoutMs),
+    browser: new AgentBrowserAdapter(config.agentBrowserBin, sessions, config.adapterTimeoutMs, config.stateDir),
+    marks: new MarksAdapter(config.stateDir),
+    stateDir: config.stateDir,
     relay: new RelaySessionAdapter(sessions),
     gate: null as unknown as ControlGate,
     sessions,

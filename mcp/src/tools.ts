@@ -3,12 +3,14 @@
 // handler returns either a text/JSON result or a structured error
 // whose `code` is stable enough for an agent to act on.
 
-import { readFileSync, unlinkSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { AdapterError, type AgentDesktopAdapter } from "./adapters/agent-desktop.js";
+import type { AgentBrowserAdapter } from "./adapters/agent-browser.js";
+import type { MarksAdapter } from "./adapters/marks.js";
 import { RelaySessionAdapter, relayReason } from "./adapters/relay-session.js";
 import type { ControlGate } from "./ownership.js";
 import type { SessionEnv } from "./session-env.js";
@@ -17,6 +19,9 @@ import { VERSION } from "./version.js";
 
 export interface ToolDeps {
   desktop: AgentDesktopAdapter;
+  browser: AgentBrowserAdapter;
+  marks: MarksAdapter;
+  stateDir: string;
   relay: RelaySessionAdapter;
   gate: ControlGate;
   sessions: SessionEnv;
@@ -192,11 +197,26 @@ export function registerCoreTools(server: McpServer, deps: ToolDeps, agentName: 
     "screenshot",
     {
       description:
-        "Take a PNG screenshot — the whole screen, or one window when window_id is given — and return it as an image. Use it to verify results and for surfaces the accessibility tree cannot see. Read-only.",
-      inputSchema: { window_id: z.string().optional().describe("Window id from list_windows") },
+        "LAST RESORT. Take a PNG screenshot only when no element list can see the target: a native app without an accessibility tree, canvas/games/custom-drawn surfaces, image content, or after browser_snapshot/snapshot errored. For web pages use browser_snapshot; for native windows use snapshot. Every screenshot is logged with its reason. Read-only.",
+      inputSchema: {
+        window_id: z.string().optional().describe("Window id from list_windows"),
+        reason: z
+          .string()
+          .describe("Why the element lists could not see this target (required; logged for fallback auditing)"),
+      },
     },
-    async ({ window_id }) => {
+    async ({ window_id, reason }) => {
       try {
+        try {
+          mkdirSync(deps.stateDir, { recursive: true });
+          appendFileSync(
+            join(deps.stateDir, "screenshot-fallback.jsonl"),
+            JSON.stringify({ at: new Date().toISOString(), reason, windowId: window_id ?? null }) + "\n",
+            "utf8",
+          );
+        } catch {
+          // Logging must never block the fallback itself.
+        }
         if (window_id) {
           const file = join(tmpdir(), `relay-mcp-shot-${Date.now()}.png`);
           await deps.desktop.screenshotWindow(window_id, file);
