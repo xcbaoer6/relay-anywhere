@@ -63,6 +63,17 @@ no password changes, no kicking people offline.
 - **Ten languages** — the interface speaks English, Chinese, Japanese,
   Korean, German, French, Spanish, Portuguese, Russian and Traditional
   Chinese, switchable on the fly.
+- **See your agent's pointer** — where it points, you see; the pointer
+  even changes shape over text fields, instead of staying one arrow.
+- **Responsive on weak networks** — when the connection struggles, the
+  picture lightens itself and control stays snappy; when it recovers,
+  clarity comes back on its own.
+- **No more sudden blur** — scrolling and video no longer smear
+  into mush.
+- **Easier on the machine** — a still desktop costs almost nothing,
+  so the host's strength goes to your agent's work.
+- **Watch on iPhone too** — Safari opens the link and the stream
+  just plays.
 
 ## Getting started
 
@@ -236,10 +247,11 @@ so nothing is degraded either way.
 
 ## Status
 
-**v1.0.0 is released.** The self-built engine is the default host engine;
-file transfer, clipboard images, desktop audio and window selection live
-in the viewer; the interface speaks ten languages. See the
-[v1.0.0 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v1.0.0).
+**v1.1.0 is released.** You can see your agent's pointer while it works;
+weak networks stay responsive and the picture stays clear; a still
+desktop costs the machine almost nothing; watching on iPhone Safari
+works. See the
+[v1.1.0 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v1.1.0).
 
 ## Relationship to screen-relay
 
