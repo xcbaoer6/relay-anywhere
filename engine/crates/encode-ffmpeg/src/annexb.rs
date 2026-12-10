@@ -153,3 +153,27 @@ fn is_slice(codec: Codec, data: &[u8], offset: usize, prefix: usize) -> bool {
         Codec::Hevc => t <= 31,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn partial_access_unit_is_never_completed_by_push() {
+        // AUD + IDR header, slice body cut off mid-NAL: push must
+        // not emit it. Only the next AUD (or the reader's quiet
+        // window) completes an access unit.
+        let mut splitter = AuSplitter::new(Codec::H264);
+        let partial = [
+            0, 0, 0, 1, 0x09, 0x10, // AUD
+            0, 0, 0, 1, 0x65, 0x88, 0x84, // IDR slice, truncated
+        ];
+        assert!(splitter.push(&partial).is_empty());
+        assert!(splitter.has_pending_picture());
+        // The next frame's AUD completes the first access unit.
+        let next = [0, 0, 0, 1, 0x09, 0x10, 0, 0, 0, 1, 0x41, 0x9a];
+        let out = splitter.push(&next);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].len(), partial.len());
+    }
+}

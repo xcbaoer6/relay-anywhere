@@ -13,6 +13,13 @@ pub struct XDisplay {
     pub conn: RustConnection,
     pub screen: usize,
     pub root: Window,
+    /// XFixes version negotiation is per connection: a retarget
+    /// builds a fresh XDisplay, which must negotiate again on its
+    /// own connection (a process-wide flag once skipped that, and
+    /// cursor reads then failed on the new display forever).
+    pub xfixes_negotiated: bool,
+    /// Last failed negotiation attempt, for retry throttling.
+    pub xfixes_last_attempt: Option<Instant>,
     shm_seg: Option<u32>,
     shm_addr: *mut u8,
     shm_size: usize,
@@ -32,6 +39,8 @@ impl XDisplay {
             conn,
             screen,
             root,
+            xfixes_negotiated: false,
+            xfixes_last_attempt: None,
             shm_seg: None,
             shm_addr: std::ptr::null_mut(),
             shm_size: 0,

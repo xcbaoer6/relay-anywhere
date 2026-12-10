@@ -10,22 +10,45 @@
 
 use crate::connection::XDisplay;
 use relay_engine_ports::{CursorShape, CursorState};
+use std::time::{Duration, Instant};
 use x11rb::protocol::xfixes::ConnectionExt as _;
+
+/// Failed negotiation retries at most this often: cursor polls run
+/// at frame rate, and a display without XFixes must not be asked
+/// thirty times a second — but a transient failure must recover
+/// without a process restart.
+const NEGOTIATION_RETRY: Duration = Duration::from_secs(1);
+
+/// Whether a negotiation attempt is due on this connection.
+fn negotiation_due(negotiated: bool, last_attempt: Option<Instant>, now: Instant) -> bool {
+    !negotiated
+        && last_attempt
+            .map(|t| now.duration_since(t) >= NEGOTIATION_RETRY)
+            .unwrap_or(true)
+}
 
 impl XDisplay {
     /// Current cursor shape and root-space position, or None when
     /// XFixes is unavailable on this display.
-    pub fn cursor_state(&self) -> Option<CursorState> {
-        // XFixes requires version negotiation before other requests.
-        use std::sync::atomic::{AtomicBool, Ordering};
-        static NEGOTIATED: AtomicBool = AtomicBool::new(false);
-        if !NEGOTIATED.swap(true, Ordering::Relaxed) {
-            let _ = self
+    pub fn cursor_state(&mut self) -> Option<CursorState> {
+        // XFixes requires version negotiation before other requests,
+        // on this connection. Failure is remembered only as a
+        // throttled retry, never as a permanent verdict.
+        if negotiation_due(
+            self.xfixes_negotiated,
+            self.xfixes_last_attempt,
+            Instant::now(),
+        ) {
+            self.xfixes_last_attempt = Some(Instant::now());
+            self.xfixes_negotiated = self
                 .conn
                 .xfixes_query_version(5, 0)
-                .ok()?
-                .reply()
-                .ok()?;
+                .ok()
+                .and_then(|cookie| cookie.reply().ok())
+                .is_some();
+        }
+        if !self.xfixes_negotiated {
+            return None;
         }
         let reply = self
             .conn
@@ -67,5 +90,23 @@ impl XDisplay {
                 rgba,
             },
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn negotiation_is_per_connection_and_retries_after_failure() {
+        let t0 = Instant::now();
+        // Fresh connection (e.g. after a retarget): must negotiate,
+        // whatever any previous connection did.
+        assert!(negotiation_due(false, None, t0));
+        // Negotiated: never again on this connection.
+        assert!(!negotiation_due(true, Some(t0), t0 + Duration::from_secs(60)));
+        // Failed: throttled, but retryable — not a life sentence.
+        assert!(!negotiation_due(false, Some(t0), t0 + Duration::from_millis(100)));
+        assert!(negotiation_due(false, Some(t0), t0 + NEGOTIATION_RETRY));
     }
 }

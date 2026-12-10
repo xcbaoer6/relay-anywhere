@@ -22,6 +22,11 @@
 //!   access unit into the packet channel the moment it is complete,
 //!   paired with its frame's capture timestamp (see `process`).
 //!   Callers submit frames and consume the channel; nobody polls.
+//! - **Runtime hardware failure downgrades to software.** A
+//!   backend that passed its probe but keeps dying shortly after
+//!   each start (driver reset, GPU hang) is abandoned after a few
+//!   consecutive early deaths; `backend_name` then reports the
+//!   software encoder, so /capabilities stays truthful.
 //! - **Keyframes and reconfiguration restart ffmpeg.** There is no
 //!   runtime control channel into the child process, so
 //!   `request_keyframe`, `reconfigure` and input-size changes take
@@ -42,6 +47,49 @@ use relay_engine_ports::{
 use std::io::Write;
 use std::sync::mpsc;
 
+/// A pipeline that dies within this many submitted frames of
+/// starting counts as an early death (~10 s at 30 fps, one GOP).
+/// Dying later than that is a crash, not a sick backend.
+const EARLY_DEATH_SUBMITS: u32 = 300;
+/// Consecutive early deaths before a hardware backend is abandoned
+/// for software.
+const DEATHS_BEFORE_SOFTWARE: u32 = 3;
+
+/// Counts consecutive early pipeline deaths. Pure logic so the
+/// downgrade policy is unit-testable without a dying GPU.
+#[derive(Debug, Default)]
+struct FailureTracker {
+    submits_since_start: u32,
+    consecutive_early_deaths: u32,
+}
+
+impl FailureTracker {
+    fn on_pipeline_started(&mut self) {
+        self.submits_since_start = 0;
+    }
+
+    fn on_submit_ok(&mut self) {
+        self.submits_since_start = self.submits_since_start.saturating_add(1);
+        if self.submits_since_start >= EARLY_DEATH_SUBMITS {
+            // Survived a full GOP: whatever died before, this
+            // backend is healthy now.
+            self.consecutive_early_deaths = 0;
+        }
+    }
+
+    /// Record a pipeline death. True when the backend should be
+    /// abandoned for software.
+    fn on_death(&mut self) -> bool {
+        if self.submits_since_start < EARLY_DEATH_SUBMITS {
+            self.consecutive_early_deaths += 1;
+        } else {
+            self.consecutive_early_deaths = 0;
+        }
+        self.submits_since_start = 0;
+        self.consecutive_early_deaths >= DEATHS_BEFORE_SOFTWARE
+    }
+}
+
 pub struct FfmpegEncoder {
     config: EncoderConfig,
     backend: ResolvedBackend,
@@ -51,6 +99,7 @@ pub struct FfmpegEncoder {
     /// Restart the pipeline on the next submit (keyframe request,
     /// reconfiguration, or recovery from a dead ffmpeg).
     restart_pending: bool,
+    failures: FailureTracker,
     packets_tx: mpsc::Sender<EncodedPacket>,
     packets_rx: Option<mpsc::Receiver<EncodedPacket>>,
     shared: SharedState,
@@ -71,6 +120,7 @@ impl FfmpegEncoder {
             in_width: 0,
             in_height: 0,
             restart_pending: true,
+            failures: FailureTracker::default(),
             packets_tx,
             packets_rx: Some(packets_rx),
             shared: new_shared(),
@@ -90,6 +140,7 @@ impl FfmpegEncoder {
             generation,
         )?;
         self.running = Some(running);
+        self.failures.on_pipeline_started();
         self.in_width = width;
         self.in_height = height;
         self.restart_pending = false;
@@ -109,6 +160,22 @@ impl FfmpegEncoder {
             drop(running.stdin);
             let _ = running.child.kill();
             let _ = running.child.wait();
+        }
+    }
+
+    /// A pipeline died on its own (not a requested restart). Count
+    /// it; a hardware backend that keeps dying early is abandoned
+    /// for software and the probe cache poisoned so reconfiguration
+    /// cannot resurrect it.
+    fn note_death(&mut self) {
+        if self.backend != ResolvedBackend::Software && self.failures.on_death() {
+            eprintln!(
+                "relay-engine: {} died {} times shortly after start; falling back to software encoding",
+                encoder_name(self.config.codec, self.backend),
+                DEATHS_BEFORE_SOFTWARE
+            );
+            self.backend = ResolvedBackend::Software;
+            probe::mark_backend_dead(self.config.codec, self.config.backend);
         }
     }
 
@@ -138,6 +205,7 @@ impl Encoder for FfmpegEncoder {
         if self.running.is_some() && !self.restart_pending && self.pipeline_dead() {
             // ffmpeg died under us: say so once, and let the next
             // submit restart the pipeline and recover. Never wedge.
+            self.note_death();
             self.stop();
             self.restart_pending = true;
             return Err(EngineError::internal(
@@ -188,10 +256,12 @@ impl Encoder for FfmpegEncoder {
                     state.timestamps.pop_back();
                 }
             }
+            self.note_death();
             self.stop();
             self.restart_pending = true;
             return Err(EngineError::internal(format!("ffmpeg stdin: {e}")));
         }
+        self.failures.on_submit_ok();
         Ok(())
     }
 

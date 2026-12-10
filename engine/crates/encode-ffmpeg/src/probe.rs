@@ -6,9 +6,12 @@
 //! they fail only when opened. So each candidate backend is probed
 //! by running the real pipeline arguments over a few synthetic
 //! frames and requiring a keyframe access unit back before a
-//! deadline. Results are cached per (codec, requested backend) for
-//! the life of the process; probing happens once, at first encoder
-//! construction.
+//! deadline. Results are cached per (codec, requested backend);
+//! probing happens once, at first encoder construction. The cache
+//! is not blind trust for life: if a hardware backend that passed
+//! its probe keeps dying at runtime, the encoder reports it via
+//! `mark_backend_dead` and resolution falls to software from then
+//! on, so a sick GPU/driver cannot crash-loop the pipeline.
 
 use crate::annexb;
 use crate::args::{encoder_args, vaapi_device, ResolvedBackend};
@@ -65,6 +68,17 @@ pub fn resolve(config: &EncoderConfig) -> ResolvedBackend {
     };
     cache.push((config.codec, config.backend, resolved));
     resolved
+}
+
+/// Record that the resolved backend for this (codec, requested
+/// backend) died repeatedly at runtime. Later resolutions return
+/// software without re-probing the corpse.
+pub fn mark_backend_dead(codec: Codec, requested: EncoderBackend) {
+    let mut cache = cache().lock().expect("probe cache");
+    match cache.iter_mut().find(|(c, b, _)| *c == codec && *b == requested) {
+        Some(entry) => entry.2 = ResolvedBackend::Software,
+        None => cache.push((codec, requested, ResolvedBackend::Software)),
+    }
 }
 
 /// Run one candidate backend over synthetic frames; true only when
@@ -192,6 +206,16 @@ mod tests {
         for backend in [EncoderBackend::Vaapi, EncoderBackend::Nvenc, EncoderBackend::Qsv] {
             assert_eq!(resolve(&config(backend)), ResolvedBackend::Software);
         }
+    }
+
+    #[test]
+    fn runtime_death_poisons_the_cache() {
+        // A backend that passed its probe but died at runtime must
+        // resolve to software afterwards, without re-probing.
+        mark_backend_dead(Codec::Hevc, EncoderBackend::Nvenc);
+        let mut c = config(EncoderBackend::Nvenc);
+        c.codec = Codec::Hevc;
+        assert_eq!(resolve(&c), ResolvedBackend::Software);
     }
 
     #[test]

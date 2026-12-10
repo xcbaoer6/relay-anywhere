@@ -142,3 +142,35 @@ fn dead_ffmpeg_errors_once_then_recovers_on_next_submit() {
         }
     }
 }
+
+#[test]
+fn repeated_early_deaths_abandon_the_backend() {
+    let mut t = FailureTracker::default();
+    for round in 0..DEATHS_BEFORE_SOFTWARE {
+        t.on_pipeline_started();
+        for _ in 0..10 {
+            t.on_submit_ok();
+        }
+        let abandon = t.on_death();
+        assert_eq!(abandon, round + 1 == DEATHS_BEFORE_SOFTWARE);
+    }
+}
+
+#[test]
+fn a_healthy_run_clears_the_death_count() {
+    let mut t = FailureTracker::default();
+    // Two early deaths, then a pipeline that survives a full GOP
+    // and dies late: the count must reset, not accumulate forever.
+    for _ in 0..2 {
+        t.on_pipeline_started();
+        assert!(!t.on_death());
+    }
+    t.on_pipeline_started();
+    for _ in 0..EARLY_DEATH_SUBMITS {
+        t.on_submit_ok();
+    }
+    assert!(!t.on_death());
+    // One more early death after that is the first, not the third.
+    t.on_pipeline_started();
+    assert!(!t.on_death());
+}

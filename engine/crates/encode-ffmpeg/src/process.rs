@@ -26,7 +26,14 @@ use std::sync::{Arc, Mutex};
 /// each encoded frame in one write, so quiet means complete; the
 /// alternative — waiting for the next frame's AUD — would hold every
 /// packet for a full extra frame period.
-const QUIET_MS: i32 = 3;
+///
+/// The window is a trade-off, not a proof: too short and a pipe
+/// read split by a scheduler stall mid-access-unit publishes half a
+/// picture, which costs the viewer a decode error and a keyframe
+/// restart; too long and every packet pays the delay. 9 ms sits
+/// well above pipe/scheduler jitter on a loaded host while staying
+/// under a third of a 30 fps frame period.
+const QUIET_MS: i32 = 9;
 
 pub struct Shared {
     /// Capture timestamps of submitted frames not yet paired with a
@@ -161,5 +168,17 @@ fn reader(
         if let Some(au) = splitter.take_pending() {
             publish(au, &mut last_timestamp, &mut receiver_gone);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::QUIET_MS;
+
+    #[test]
+    fn quiet_window_stays_in_the_calibrated_band() {
+        // Below ~8 ms a split pipe read can publish half an access
+        // unit; above ~10 ms the publish delay itself hurts.
+        assert!((8..=10).contains(&QUIET_MS));
     }
 }
