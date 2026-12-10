@@ -28,6 +28,10 @@ pub struct CaptureConfig {
     /// h264 | hevc
     pub codec: String,
     pub fps: u32,
+    /// Target video bitrate in kbit/s; 0 = auto from picture size.
+    pub bitrate_kbps: u32,
+    /// auto | software | vaapi | nvenc | qsv
+    pub encoder: String,
 }
 
 #[derive(Debug, Clone)]
@@ -69,6 +73,8 @@ impl Default for Config {
                 virtual_height: 720,
                 codec: "h264".to_string(),
                 fps: 30,
+                bitrate_kbps: 0,
+                encoder: "auto".to_string(),
             },
             input: InputConfig {
                 backend: "xtest".to_string(),
@@ -145,6 +151,12 @@ impl Config {
             }
             if let Some(v) = get("capture", "fps") {
                 config.capture.fps = v.parse().unwrap_or(30);
+            }
+            if let Some(v) = get("capture", "bitrate_kbps") {
+                config.capture.bitrate_kbps = v.parse().unwrap_or(0);
+            }
+            if let Some(v) = get("capture", "encoder") {
+                config.capture.encoder = v;
             }
             if let Some(v) = get("input", "backend") {
                 config.input.backend = v;

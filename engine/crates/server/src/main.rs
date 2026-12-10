@@ -6,13 +6,18 @@
 //! engine address on the portal side; this daemon is a drop-in
 //! alternative to the upstream engine, never a patch on it.
 
+mod adapt;
+mod change_detect;
 mod config;
+mod encode_worker;
 mod files_channel;
 mod http;
 mod media;
 mod png;
 mod request;
+mod send_queue;
 mod state;
+mod stream;
 mod workers;
 mod ws;
 
@@ -125,11 +130,17 @@ fn main() {
         }
     };
 
+    let backend = relay_engine_ports::EncoderBackend::parse(&config.capture.encoder)
+        .unwrap_or_else(|| fail(&format!("unknown encoder {:?} (auto|software|vaapi|nvenc|qsv)", config.capture.encoder)));
     workers::spawn_capture(
         state.clone(),
         capturer,
         codec,
-        config.capture.fps,
+        encode_worker::EncodeSettings {
+            fps: config.capture.fps,
+            bitrate_kbps: config.capture.bitrate_kbps,
+            backend,
+        },
         clipboard.clone(),
         display.clone(),
     );

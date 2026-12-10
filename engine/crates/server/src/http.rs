@@ -67,6 +67,7 @@ async fn handle_connection(mut socket: TcpStream, ctx: Arc<Context>) {
             let codec = state.codec_active.lock().unwrap().name();
             let (target, window_id) = state.capture_target.lock().unwrap().clone();
             let files_max = ctx.files.as_ref().map(|store| store.lock().unwrap().max_bytes());
+            let (encoder, bitrate_bps, fps, adapt_level) = *state.encoder_facts.lock().unwrap();
             respond_json(
                 &mut socket,
                 200,
@@ -85,6 +86,10 @@ async fn handle_connection(mut socket: TcpStream, ctx: Arc<Context>) {
                     "clipboardImage": ctx.clipboard.is_some(),
                     "target": target,
                     "windowId": window_id,
+                    "encoder": encoder,
+                    "bitrateBps": bitrate_bps,
+                    "fps": fps,
+                    "adaptLevel": adapt_level,
                 }),
             )
             .await;
@@ -120,6 +125,8 @@ async fn handle_connection(mut socket: TcpStream, ctx: Arc<Context>) {
                     "keyframes": state.metrics_keyframes.load(Ordering::Relaxed),
                     "inputs": state.metrics_inputs.load(Ordering::Relaxed),
                     "generation": state.generation.load(Ordering::Relaxed),
+                    "droppedDeltas": state.metrics_dropped_deltas.load(Ordering::Relaxed),
+                    "adaptLevel": state.adapt.lock().unwrap().level(),
                 }),
             )
             .await;

@@ -1,6 +1,12 @@
 //! WebSocket channels: /stream (video + input for the claim owner),
 //! /control (request/response input), /audio (extension channel).
 //!
+//! /stream sending runs in its own task behind a latest-wins queue
+//! (send_queue): a slow viewer drops stale deltas instead of
+//! blocking its own input, frame bursts are paced toward the
+//! encoder peak rate, and ping/pong RTT plus decode-wait acks feed
+//! the congestion controller (adapt).
+//!
 //! Authentication rides the WebSocket subprotocol list exactly as
 //! the portal sends it: ["nsl1", "bearer.<token>"]. The negotiated
 //! subprotocol is "nsl1".
@@ -23,6 +29,9 @@ use tokio_tungstenite::WebSocketStream;
 const WS_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
 pub async fn handle(mut socket: TcpStream, request: Request, ctx: Arc<Context>) {
+    // Interactive traffic: never let Nagle batch small input/ack
+    // packets behind a frame.
+    let _ = socket.set_nodelay(true);
     let path = request.path().to_string();
     let query = request.query().to_string();
     let protocols = request
@@ -70,7 +79,10 @@ pub async fn handle(mut socket: TcpStream, request: Request, ctx: Arc<Context>) 
             if let Some(codec) = negotiated {
                 ctx.state.request_codec(codec);
             }
-            run_stream(ws, ctx, access, claim).await;
+            // Cursor position is a protocol extension older viewers
+            // reject; only send it to viewers that opted in.
+            let cursor_position = query.split('&').any(|kv| kv == "cursor=1");
+            crate::stream::run_stream(ws, ctx, access, claim, cursor_position).await;
         }
         "/control" => {
             if access == Access::Watch {
@@ -94,88 +106,6 @@ pub async fn handle(mut socket: TcpStream, request: Request, ctx: Arc<Context>) 
     }
 }
 
-async fn run_stream(
-    ws: tokio_tungstenite::WebSocketStream<TcpStream>,
-    ctx: Arc<Context>,
-    access: Access,
-    claim: bool,
-) {
-    let state = ctx.state.clone();
-    let connection = state.connection_id();
-    let is_owner = if claim && access != Access::Watch {
-        let mut owner = state.claim_owner.lock().unwrap();
-        if owner.is_none() {
-            *owner = Some(connection);
-            true
-        } else {
-            false
-        }
-    } else {
-        false
-    };
-    let (mut sink, mut stream) = ws.split();
-    let initial_keyframe = state.latest_keyframe.lock().unwrap().clone();
-    if let Some(keyframe) = initial_keyframe {
-        let _ = sink.send(Message::Binary(keyframe.into())).await;
-    }
-    let mut frames = state.frames.subscribe();
-    let mut notices = state.notices.subscribe();
-    loop {
-        tokio::select! {
-            incoming = stream.next() => {
-                match incoming {
-                    Some(Ok(Message::Binary(data))) => {
-                        if let Ok(ClientMessage::Input { record, .. }) = ClientMessage::parse(&data) {
-                            if is_owner {
-                                if let Ok(record) = InputRecord::decode(&record) {
-                                    ctx.input.apply_nowait(record);
-                                }
-                            }
-                        }
-                        // Acks are pacing hints; nothing to do with them.
-                    }
-                    Some(Ok(Message::Close(_))) | None => break,
-                    Some(Ok(_)) => {}
-                    Some(Err(_)) => break,
-                }
-            }
-            frame = frames.recv() => {
-                match frame {
-                    Ok(bytes) => {
-                        if sink.send(Message::Binary(bytes.into())).await.is_err() {
-                            break;
-                        }
-                    }
-                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {
-                        let keyframe = state.latest_keyframe.lock().unwrap().clone();
-                        if let Some(keyframe) = keyframe {
-                            let _ = sink.send(Message::Binary(keyframe.into())).await;
-                        }
-                    }
-                    Err(_) => break,
-                }
-            }
-            notice = notices.recv(), if is_owner => {
-                match notice {
-                    Ok(bytes) => {
-                        if sink.send(Message::Binary(bytes.into())).await.is_err() {
-                            break;
-                        }
-                    }
-                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
-                    Err(_) => break,
-                }
-            }
-        }
-    }
-    if is_owner {
-        let mut owner = state.claim_owner.lock().unwrap();
-        if *owner == Some(connection) {
-            *owner = None;
-        }
-        ctx.input.apply_nowait(InputRecord::ReleaseAll);
-    }
-}
 
 async fn run_control(ws: tokio_tungstenite::WebSocketStream<TcpStream>, ctx: Arc<Context>) {
     let state = ctx.state.clone();

@@ -6,11 +6,12 @@
 //! Only the SHA-256 of each grant token is stored, so a state dump
 //! never leaks a usable credential.
 
+use crate::adapt::AdaptController;
 use relay_engine_ports::Codec;
 use relay_engine_protocol::ServerMessage;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::broadcast;
 
@@ -47,6 +48,25 @@ pub struct State {
     pub audio_frames: broadcast::Sender<Vec<u8>>,
     /// Clipboard notices go only to the claim owner on /stream.
     pub notices: broadcast::Sender<Vec<u8>>,
+    /// Cursor shape/position messages for every /stream viewer.
+    pub cursor: broadcast::Sender<Vec<u8>>,
+    /// Latest cursor shape message, sent to viewers on join so the
+    /// local CSS cursor is right from the first hover.
+    pub latest_cursor_shape: Mutex<Option<Vec<u8>>>,
+    /// A viewer (or the send path, after dropping deltas) needs a
+    /// fresh keyframe; consumed by the encode worker.
+    pub keyframe_requested: AtomicBool,
+    /// Input was injected since the last encoded frame; forces the
+    /// next capture through the static-picture skip.
+    pub input_dirty: AtomicBool,
+    /// Live encoder facts for /capabilities and /metrics, written by
+    /// the encode worker: (backend name, target bitrate, fps, level).
+    pub encoder_facts: Mutex<(&'static str, u32, u32, u8)>,
+    /// Congestion controller fed by every stream's ping RTT and
+    /// decode-wait acks; the encode worker reads the level.
+    pub adapt: Mutex<AdaptController>,
+    pub adapt_epoch: std::time::Instant,
+    pub metrics_dropped_deltas: AtomicU64,
     pub generation: AtomicU32,
     pub latest_frame: Mutex<Option<Vec<u8>>>,
     pub latest_keyframe: Mutex<Option<Vec<u8>>>,
@@ -102,11 +122,20 @@ impl State {
         let (frames, _) = broadcast::channel(FRAME_CHANNEL_CAPACITY);
         let (audio_frames, _) = broadcast::channel(64);
         let (notices, _) = broadcast::channel(16);
+        let (cursor, _) = broadcast::channel(64);
         Arc::new(State {
             token,
             frames,
             audio_frames,
             notices,
+            cursor,
+            latest_cursor_shape: Mutex::new(None),
+            keyframe_requested: AtomicBool::new(false),
+            input_dirty: AtomicBool::new(false),
+            encoder_facts: Mutex::new(("libx264", 0, 0, 0)),
+            adapt: Mutex::new(AdaptController::new()),
+            adapt_epoch: std::time::Instant::now(),
+            metrics_dropped_deltas: AtomicU64::new(0),
             generation: AtomicU32::new(1),
             latest_frame: Mutex::new(None),
             latest_keyframe: Mutex::new(None),
@@ -158,6 +187,25 @@ impl State {
         }
         self.metrics_frames.fetch_add(1, Ordering::Relaxed);
         let _ = self.frames.send(encoded);
+    }
+
+    pub fn publish_cursor_shape(&self, encoded: Vec<u8>) {
+        *self.latest_cursor_shape.lock().unwrap() = Some(encoded.clone());
+        let _ = self.cursor.send(encoded);
+    }
+
+    pub fn publish_cursor_position(&self, encoded: Vec<u8>) {
+        let _ = self.cursor.send(encoded);
+    }
+
+    pub fn adapt_now_ms(&self) -> u64 {
+        self.adapt_epoch.elapsed().as_millis() as u64
+    }
+
+    pub fn request_keyframe(&self) {
+        self.keyframe_requested.store(true, Ordering::Relaxed);
+        // A keyframe is only useful with a fresh picture behind it.
+        self.input_dirty.store(true, Ordering::Relaxed);
     }
 
     pub fn publish_clipboard_notice(&self) {

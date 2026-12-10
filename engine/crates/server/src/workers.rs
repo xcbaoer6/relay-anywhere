@@ -1,12 +1,16 @@
 //! Background workers: the input thread (owns the input sink), the
-//! capture thread (owns capturer + encoder, publishes frames and
-//! clipboard notices), and the audio thread (owns the audio source).
+//! capture thread (owns the capturer; feeds the encode pipeline's
+//! latest-frame mailbox and publishes cursor/clipboard notices), and
+//! the audio thread (owns the audio source). Encoding and packet
+//! publishing live in encode_worker.
 
+use crate::adapt::ladder;
+use crate::change_detect::ChangeDetector;
+use crate::encode_worker::{spawn_encode, EncodeSettings, FrameMailbox};
 use crate::state::{CaptureCommand, SharedState};
 use relay_engine_capture_x11::{FullscreenCapturer, WindowCapturer};
 use relay_engine_clipboard_x11::X11Clipboard;
-use relay_engine_encode_ffmpeg::FfmpegEncoder;
-use relay_engine_ports::{AudioSource, Capturer, ClipboardStore, Codec, Encoder, InputSink};
+use relay_engine_ports::{AudioSource, Capturer, ClipboardStore, Codec, InputSink};
 use relay_engine_protocol::{InputRecord, ServerMessage};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc;
@@ -36,6 +40,7 @@ pub fn spawn_input(state: SharedState, mut sink: Box<dyn InputSink>) -> InputHan
     let (tx, rx) = mpsc::channel::<(InputRecord, Option<tokio::sync::oneshot::Sender<u8>>)>();
     std::thread::spawn(move || {
         while let Ok((record, reply)) = rx.recv() {
+            state.input_dirty.store(true, Ordering::Relaxed);
             let status = match sink.apply(&record) {
                 Ok(status) => status,
                 Err(_) => 1,
@@ -50,21 +55,26 @@ pub fn spawn_input(state: SharedState, mut sink: Box<dyn InputSink>) -> InputHan
     InputHandle { commands: tx }
 }
 
+
 pub fn spawn_capture(
     state: SharedState,
     mut capturer: Box<dyn Capturer>,
     codec: Codec,
-    fps: u32,
+    settings: EncodeSettings,
     clipboard: Option<X11Clipboard>,
     display: Option<String>,
 ) {
+    let mailbox = FrameMailbox::new();
+    spawn_encode(state.clone(), mailbox.clone(), settings, codec);
     std::thread::spawn(move || {
-        let mut encoder = FfmpegEncoder::new(codec, fps);
-        let frame_period = Duration::from_millis((1000 / fps.max(1)) as u64);
         let mut clipboard = clipboard;
         let mut last_clipboard = String::new();
         let mut last_poll = Instant::now();
         let mut frame_count: u64 = 0;
+        let mut detector = ChangeDetector::new();
+        let mut last_sent = Instant::now() - Duration::from_secs(2);
+        let mut last_cursor_serial: Option<u32> = None;
+        let mut last_cursor_pos: Option<(i32, i32)> = None;
         {
             let mut backend = state.backend.lock().unwrap();
             *backend = capturer.backend_name();
@@ -73,6 +83,16 @@ pub fn spawn_capture(
         *state.codec_desired.lock().unwrap() = codec;
         loop {
             let started = Instant::now();
+            // Effective frame rate follows the adaptation ladder.
+            let level = state.adapt.lock().unwrap().level();
+            let rung = ladder(level);
+            let fps = if rung.fps_cap == 0 {
+                settings.fps
+            } else {
+                settings.fps.min(rung.fps_cap)
+            }
+            .max(1);
+            let frame_period = Duration::from_millis((1000 / fps) as u64);
             // Runtime retarget: this thread owns the capturer, so it
             // is the only place a replacement may be built. A failed
             // retarget keeps the current capturer and target.
@@ -103,61 +123,88 @@ pub fn spawn_capture(
                         *state.capture_target.lock().unwrap() = (target, window_id);
                         let (w, h) = capturer.geometry();
                         state.bump_generation(w, h);
+                        detector.reset();
+                        last_cursor_serial = None;
+                        state.request_keyframe();
                     }
                     Err(e) => {
                         eprintln!("relay-engine: capture retarget failed: {}", e.message);
                     }
                 }
             }
-            // Codec negotiation: a stream may ask for the other
-            // codec; rebuilding the encoder makes its next emitted
-            // frame a keyframe in the new codec.
+            // Codec negotiation: the encode worker performs the
+            // switch; a new generation tells viewers to reconfigure.
             let desired = *state.codec_desired.lock().unwrap();
-            if desired != encoder.codec() {
-                encoder = FfmpegEncoder::new(desired, fps);
-                *state.codec_active.lock().unwrap() = desired;
+            if *state.codec_active.lock().unwrap() != desired {
                 let (w, h) = capturer.geometry();
                 state.bump_generation(w, h);
+                detector.reset();
+                state.request_keyframe();
             }
             let (w, h) = capturer.geometry();
             {
                 let geometry = *state.geometry.lock().unwrap();
                 if geometry != (w, h) {
                     state.bump_generation(w, h);
+                    detector.reset();
+                }
+            }
+            // Cursor shape + position, polled with capture. Shape
+            // only when the X server's serial changes; position only
+            // when it moved. Watchers see where an agent points.
+            if let Some(cursor) = capturer.cursor() {
+                let generation = state.generation.load(Ordering::Relaxed);
+                if last_cursor_serial != Some(cursor.serial) {
+                    last_cursor_serial = Some(cursor.serial);
+                    let shape = ServerMessage::Cursor {
+                        generation,
+                        width: cursor.shape.width as u16,
+                        height: cursor.shape.height as u16,
+                        hot_x: cursor.shape.hot_x as u16,
+                        hot_y: cursor.shape.hot_y as u16,
+                        pixels: cursor.shape.rgba,
+                    };
+                    state.publish_cursor_shape(shape.encode());
+                }
+                if last_cursor_pos != Some((cursor.x, cursor.y)) {
+                    last_cursor_pos = Some((cursor.x, cursor.y));
+                    let (vx, vy, vw, vh) = state
+                        .input_viewport
+                        .lock()
+                        .unwrap()
+                        .unwrap_or((0, 0, w, h));
+                    let nx = ((cursor.x - vx) as f64 / vw.max(1) as f64).clamp(0.0, 1.0);
+                    let ny = ((cursor.y - vy) as f64 / vh.max(1) as f64).clamp(0.0, 1.0);
+                    let pos = ServerMessage::CursorPosition {
+                        generation,
+                        x: (nx * 65535.0) as u16,
+                        y: (ny * 65535.0) as u16,
+                    };
+                    state.publish_cursor_position(pos.encode());
                 }
             }
             match capturer.capture() {
                 Ok(frame) => {
                     if (frame.width, frame.height) != (w, h) {
                         state.bump_generation(frame.width, frame.height);
+                        detector.reset();
                     }
                     frame_count += 1;
-                    if frame_count % fps.max(1) as u64 == 0 {
+                    if frame_count % fps as u64 == 0 {
                         *state.latest_still.lock().unwrap() = Some(frame.clone());
                     }
-                    match encoder.encode(&frame) {
-                        Ok(packets) => {
-                            for packet in packets {
-                                let generation = state.generation.load(Ordering::Relaxed);
-                                let sequence =
-                                    state.metrics_frames.load(Ordering::Relaxed) as u32 + 1;
-                                let message = ServerMessage::Frame {
-                                    generation,
-                                    sequence,
-                                    keyframe: packet.keyframe,
-                                    width: frame.width as u16,
-                                    height: frame.height as u16,
-                                    timestamp_us: packet.timestamp_us,
-                                    data: packet.data,
-                                };
-                                let encoded = message.encode();
-                                state.publish_frame(&message, encoded, packet.keyframe);
-                            }
+                    // Static-picture skip: unchanged frames are not
+                    // re-encoded. A 1 Hz heartbeat, fresh input, or a
+                    // keyframe request always goes through.
+                    let forced = state.input_dirty.swap(false, Ordering::Relaxed)
+                        || state.keyframe_requested.load(Ordering::Relaxed)
+                        || last_sent.elapsed() >= Duration::from_secs(1);
+                    if forced || detector.changed(&frame) {
+                        if forced {
+                            detector.changed(&frame);
                         }
-                        Err(e) => {
-                            eprintln!("relay-engine: encoder error: {}", e.message);
-                            std::thread::sleep(Duration::from_millis(200));
-                        }
+                        mailbox.put(frame);
+                        last_sent = Instant::now();
                     }
                 }
                 Err(e) => {
