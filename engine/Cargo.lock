@@ -383,6 +383,7 @@ dependencies = [
 name = "relay-engine-encode-ffmpeg"
 version = "1.0.0"
 dependencies = [
+ "libc",
  "relay-engine-ports",
 ]
 

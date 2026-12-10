@@ -1,188 +1,212 @@
 //! ffmpeg-backed encoder adapter.
 //!
 //! The engine feeds raw BGRA frames to an ffmpeg child process over
-//! stdin and reads Annex B access units from stdout. Using the ffmpeg
-//! binary (instead of linking libavcodec) keeps the adapter small and
-//! lets the deployment pick its own ffmpeg build: hardware encoders
-//! (VAAPI/NVENC/QSV builds) are used when present, with a software
-//! fallback, because the encoder choice is an ffmpeg argument, not a
-//! code path.
+//! stdin and reads Annex B access units from stdout. Using the
+//! ffmpeg binary (instead of linking libavcodec) keeps the adapter
+//! small and lets the deployment pick its own ffmpeg build.
 //!
-//! Codec coverage: libx264 for H.264, libx265 for HEVC. Keyframes are
-//! produced on encoder (re)start — the standard low-latency pattern —
-//! so `request_keyframe` restarts the ffmpeg process with the same
-//! parameters; the brief stall is bounded and honest.
+//! What this adapter actually does, plainly:
+//!
+//! - **Backend probing.** `EncoderBackend::Auto` tries VAAPI, then
+//!   NVENC, then QSV, then software — each hardware candidate must
+//!   really encode synthetic frames and produce a keyframe before it
+//!   is trusted (an ffmpeg build listing a hardware encoder proves
+//!   nothing on a machine with no GPU). A requested hardware backend
+//!   that fails its probe falls back to software. Either way
+//!   `backend_name` reports the concrete encoder in effect
+//!   ("libx264", "h264_vaapi", …), never the request.
+//! - **Rate control.** Target bitrate with a peak cap and a
+//!   half-second VBV buffer, a 10-second GOP, scene-cut keyframes
+//!   off, no B-frames — on every backend (see `args`).
+//! - **Immediate publishing.** The stdout reader thread sends each
+//!   access unit into the packet channel the moment it is complete,
+//!   paired with its frame's capture timestamp (see `process`).
+//!   Callers submit frames and consume the channel; nobody polls.
+//! - **Keyframes and reconfiguration restart ffmpeg.** There is no
+//!   runtime control channel into the child process, so
+//!   `request_keyframe`, `reconfigure` and input-size changes take
+//!   effect by restarting the pipeline on the next `submit`. The
+//!   packet channel and its sender survive restarts. With the long
+//!   GOP, restarts happen only when someone actually asks.
 
 mod annexb;
+mod args;
+mod probe;
+mod process;
 
-use annexb::AuSplitter;
-use relay_engine_ports::{Codec, EncodedPacket, Encoder, EngineError, RawFrame, Result};
-use std::io::{Read, Write};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use args::{encoder_name, ResolvedBackend};
+use process::{new_shared, SharedState};
+use relay_engine_ports::{
+    Codec, EncodedPacket, Encoder, EncoderConfig, EngineError, RawFrame, Result,
+};
+use std::io::Write;
 use std::sync::mpsc;
-use std::time::Instant;
 
 pub struct FfmpegEncoder {
-    codec: Codec,
-    fps: u32,
-    child: Option<Child>,
-    stdin: Option<ChildStdin>,
-    packets: mpsc::Receiver<Vec<u8>>,
-    width: u32,
-    height: u32,
-    force_keyframe: bool,
-    epoch: Instant,
+    config: EncoderConfig,
+    backend: ResolvedBackend,
+    running: Option<process::Running>,
+    in_width: u32,
+    in_height: u32,
+    /// Restart the pipeline on the next submit (keyframe request,
+    /// reconfiguration, or recovery from a dead ffmpeg).
+    restart_pending: bool,
+    packets_tx: mpsc::Sender<EncodedPacket>,
+    packets_rx: Option<mpsc::Receiver<EncodedPacket>>,
+    shared: SharedState,
 }
 
 impl FfmpegEncoder {
-    pub fn new(codec: Codec, fps: u32) -> FfmpegEncoder {
-        let (tx, rx) = mpsc::channel();
-        let _ = tx; // replaced on start
+    /// Create an encoder for `config`, resolving (and, for hardware,
+    /// probing) the backend now so `backend_name` is truthful from
+    /// the start. The ffmpeg pipeline itself starts on first submit,
+    /// when the input size is known.
+    pub fn new(config: EncoderConfig) -> FfmpegEncoder {
+        let backend = probe::resolve(&config);
+        let (packets_tx, packets_rx) = mpsc::channel();
         FfmpegEncoder {
-            codec,
-            fps: fps.max(1),
-            child: None,
-            stdin: None,
-            packets: rx,
-            width: 0,
-            height: 0,
-            force_keyframe: true,
-            epoch: Instant::now(),
+            config,
+            backend,
+            running: None,
+            in_width: 0,
+            in_height: 0,
+            restart_pending: true,
+            packets_tx,
+            packets_rx: Some(packets_rx),
+            shared: new_shared(),
         }
-    }
-
-    fn encoder_args(&self) -> Vec<String> {
-        let (codec_name, extra): (&str, Vec<&str>) = match self.codec {
-            Codec::H264 => ("libx264", vec!["-preset", "ultrafast", "-tune", "zerolatency", "-x264-params", "repeat-headers=1:aud=1"]),
-            Codec::Hevc => ("libx265", vec!["-preset", "ultrafast", "-tune", "zerolatency", "-x265-params", "repeat-headers=1:aud=1"]),
-        };
-        let mut args: Vec<String> = vec![
-            "-hide_banner".into(),
-            "-loglevel".into(),
-            "error".into(),
-            "-f".into(),
-            "rawvideo".into(),
-            "-pix_fmt".into(),
-            "bgra".into(),
-            "-s".into(),
-            format!("{}x{}", self.width, self.height),
-            "-r".into(),
-            self.fps.to_string(),
-            "-i".into(),
-            "-".into(),
-            "-an".into(),
-            "-c:v".into(),
-            codec_name.into(),
-        ];
-        args.extend(extra.iter().map(|s| s.to_string()));
-        // Very low GOP: a viewer joining mid-stream waits at most
-        // ~2 seconds for a keyframe even without an explicit request.
-        args.extend([
-            "-g".into(),
-            (self.fps * 2).to_string(),
-            "-pix_fmt".into(),
-            "yuv420p".into(),
-            "-f".into(),
-            match self.codec {
-                Codec::H264 => "h264".into(),
-                Codec::Hevc => "hevc".into(),
-            },
-            "-".into(),
-        ]);
-        args
     }
 
     fn start(&mut self, width: u32, height: u32) -> Result<()> {
         self.stop();
-        self.width = width;
-        self.height = height;
-        let mut child = Command::new("ffmpeg")
-            .args(self.encoder_args())
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| EngineError::internal(format!("cannot spawn ffmpeg: {e}")))?;
-        let stdin = child.stdin.take().expect("piped stdin");
-        let mut stdout: ChildStdout = child.stdout.take().expect("piped stdout");
-        let (tx, rx) = mpsc::channel::<Vec<u8>>();
-        std::thread::spawn(move || {
-            let mut splitter = AuSplitter::new();
-            let mut buf = [0u8; 64 * 1024];
-            loop {
-                match stdout.read(&mut buf) {
-                    Ok(0) => break,
-                    Ok(n) => {
-                        for au in splitter.push(&buf[..n]) {
-                            if tx.send(au).is_err() {
-                                return;
-                            }
-                        }
-                    }
-                    Err(_) => break,
-                }
-            }
-            if let Some(tail) = splitter.finish() {
-                let _ = tx.send(tail);
-            }
-        });
-        self.child = Some(child);
-        self.stdin = Some(stdin);
-        self.packets = rx;
-        self.force_keyframe = false;
+        let generation = self.shared.lock().expect("encoder shared state").generation;
+        let running = process::spawn(
+            &self.config,
+            self.backend,
+            width,
+            height,
+            self.packets_tx.clone(),
+            self.shared.clone(),
+            generation,
+        )?;
+        self.running = Some(running);
+        self.in_width = width;
+        self.in_height = height;
+        self.restart_pending = false;
         Ok(())
     }
 
+    /// Stop the pipeline, if any. Bumping the generation and
+    /// clearing the timestamp queue first guarantees the old
+    /// reader thread cannot publish into the next pipeline.
     fn stop(&mut self) {
-        if let Some(mut child) = self.child.take() {
-            self.stdin.take();
-            let _ = child.kill();
-            let _ = child.wait();
+        {
+            let mut state = self.shared.lock().expect("encoder shared state");
+            state.generation += 1;
+            state.timestamps.clear();
+        }
+        if let Some(mut running) = self.running.take() {
+            drop(running.stdin);
+            let _ = running.child.kill();
+            let _ = running.child.wait();
+        }
+    }
+
+    /// True when the running ffmpeg has already exited on its own.
+    fn pipeline_dead(&mut self) -> bool {
+        match self.running.as_mut() {
+            Some(running) => matches!(running.child.try_wait(), Ok(Some(_)) | Err(_)),
+            None => false,
         }
     }
 }
 
 impl Encoder for FfmpegEncoder {
     fn codec(&self) -> Codec {
-        self.codec
+        self.config.codec
     }
 
-    fn encode(&mut self, frame: &RawFrame) -> Result<Vec<EncodedPacket>> {
-        if self.child.is_none() || self.force_keyframe || frame.width != self.width || frame.height != self.height {
+    fn backend_name(&self) -> &'static str {
+        encoder_name(self.config.codec, self.backend)
+    }
+
+    fn config(&self) -> EncoderConfig {
+        self.config
+    }
+
+    fn submit(&mut self, frame: &RawFrame) -> Result<()> {
+        if self.running.is_some() && !self.restart_pending && self.pipeline_dead() {
+            // ffmpeg died under us: say so once, and let the next
+            // submit restart the pipeline and recover. Never wedge.
+            self.stop();
+            self.restart_pending = true;
+            return Err(EngineError::internal(
+                "ffmpeg encoder exited unexpectedly; restarting on next frame",
+            ));
+        }
+        if self.running.is_none()
+            || self.restart_pending
+            || frame.width != self.in_width
+            || frame.height != self.in_height
+        {
             self.start(frame.width, frame.height)?;
         }
-        let stdin = self.stdin.as_mut().expect("encoder running");
-        // Frames arrive tightly packed per the port contract; write row
-        // by row anyway so a wider stride cannot corrupt the stream.
-        if frame.stride == frame.width as usize * 4 {
-            stdin
-                .write_all(&frame.data)
-                .map_err(|e| EngineError::internal(format!("ffmpeg stdin: {e}")))?;
-        } else {
-            let row = frame.width as usize * 4;
-            for y in 0..frame.height as usize {
-                let start = y * frame.stride;
-                stdin
-                    .write_all(&frame.data[start..start + row])
-                    .map_err(|e| EngineError::internal(format!("ffmpeg stdin: {e}")))?;
+
+        // Queue the capture timestamp before writing: the reader
+        // pairs packets with timestamps FIFO, and the packet for
+        // this frame can only appear after the write lands.
+        self.shared
+            .lock()
+            .expect("encoder shared state")
+            .timestamps
+            .push_back(frame.timestamp_us);
+
+        let running = self.running.as_mut().expect("encoder running");
+        // Frames arrive tightly packed per the port contract; write
+        // row by row anyway so a wider stride cannot corrupt the
+        // stream. Blocking here is by design: the caller is a
+        // dedicated encoding thread, and the pipe is the backpressure.
+        let write = (|| -> std::io::Result<()> {
+            if frame.stride == frame.width as usize * 4 {
+                running.stdin.write_all(&frame.data)?;
+            } else {
+                let row = frame.width as usize * 4;
+                for y in 0..frame.height as usize {
+                    let start = y * frame.stride;
+                    running.stdin.write_all(&frame.data[start..start + row])?;
+                }
             }
+            running.stdin.flush()
+        })();
+        if let Err(e) = write {
+            // Unqueue this frame's timestamp (it is the newest one)
+            // so pairing stays aligned, then report and recover on
+            // the next submit exactly like a detected death.
+            {
+                let mut state = self.shared.lock().expect("encoder shared state");
+                if state.timestamps.back() == Some(&frame.timestamp_us) {
+                    state.timestamps.pop_back();
+                }
+            }
+            self.stop();
+            self.restart_pending = true;
+            return Err(EngineError::internal(format!("ffmpeg stdin: {e}")));
         }
-        stdin.flush().ok();
-        let mut out = Vec::new();
-        while let Ok(au) = self.packets.try_recv() {
-            let keyframe = annexb::is_keyframe(self.codec, &au);
-            out.push(EncodedPacket {
-                codec: self.codec,
-                keyframe,
-                timestamp_us: frame.timestamp_us.max(self.epoch.elapsed().as_micros() as u64),
-                data: au,
-            });
-        }
-        Ok(out)
+        Ok(())
+    }
+
+    fn take_packets(&mut self) -> mpsc::Receiver<EncodedPacket> {
+        self.packets_rx.take().unwrap_or_else(|| mpsc::channel().1)
     }
 
     fn request_keyframe(&mut self) {
-        self.force_keyframe = true;
+        self.restart_pending = true;
+    }
+
+    fn reconfigure(&mut self, config: EncoderConfig) {
+        self.backend = probe::resolve(&config);
+        self.config = config;
+        self.restart_pending = true;
     }
 }
 
@@ -191,3 +215,6 @@ impl Drop for FfmpegEncoder {
         self.stop();
     }
 }
+
+#[cfg(test)]
+mod tests;

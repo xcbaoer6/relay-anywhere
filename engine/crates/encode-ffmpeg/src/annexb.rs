@@ -1,7 +1,12 @@
 //! Annex B access-unit splitting: ffmpeg emits a byte stream; the
 //! wire protocol wants one access unit per frame message. With AUDs
 //! enabled (`aud=1`) each access unit starts with an access unit
-//! delimiter NAL, which makes splitting exact.
+//! delimiter NAL, which makes splitting exact: an access unit is
+//! complete when the next AUD appears, or when the reader observes
+//! the stream go quiet with a whole access unit buffered (ffmpeg
+//! flushes each encoded frame as one write, so a quiet stream means
+//! the buffered access unit is finished — waiting for the next
+//! frame's AUD would add a full frame period of publish latency).
 
 use relay_engine_ports::Codec;
 
@@ -66,12 +71,13 @@ pub fn is_keyframe(codec: Codec, au: &[u8]) -> bool {
 }
 
 pub struct AuSplitter {
+    codec: Codec,
     buf: Vec<u8>,
 }
 
 impl AuSplitter {
-    pub fn new() -> AuSplitter {
-        AuSplitter { buf: Vec::new() }
+    pub fn new(codec: Codec) -> AuSplitter {
+        AuSplitter { codec, buf: Vec::new() }
     }
 
     /// Feed stream bytes; returns every access unit completed by them.
@@ -84,7 +90,7 @@ impl AuSplitter {
             let Some((first_off, first_prefix)) = find_start_code(&self.buf, 0) else {
                 break;
             };
-            if !is_aud_for_stream(&self.buf, first_off, first_prefix) {
+            if !is_aud(self.codec, &self.buf, first_off, first_prefix) {
                 // Not aligned yet: drop up to the first start code and
                 // wait — the first AU begins at its first NAL only if
                 // it starts with an AUD; encoders here always emit
@@ -95,7 +101,7 @@ impl AuSplitter {
             let mut scan = first_off + first_prefix;
             let mut split_at = None;
             while let Some((off, prefix)) = find_start_code(&self.buf, scan) {
-                if is_aud_for_stream(&self.buf, off, prefix) {
+                if is_aud(self.codec, &self.buf, off, prefix) {
                     split_at = Some(off);
                     break;
                 }
@@ -110,20 +116,40 @@ impl AuSplitter {
         out
     }
 
-    pub fn finish(mut self) -> Option<Vec<u8>> {
+    /// True when the buffer holds one access unit that already
+    /// carries a slice NAL — i.e. a picture, not just headers. The
+    /// reader uses this to decide whether a quiet stream means
+    /// "publish now" or "still waiting for the picture".
+    pub fn has_pending_picture(&self) -> bool {
+        let mut pos = 0;
+        while let Some((off, prefix)) = find_start_code(&self.buf, pos) {
+            if is_slice(self.codec, &self.buf, off, prefix) {
+                return true;
+            }
+            pos = off + prefix;
+        }
+        false
+    }
+
+    /// Take the buffered access unit whole. Only called when the
+    /// stream went quiet (see module docs) or at end of stream.
+    pub fn take_pending(&mut self) -> Option<Vec<u8>> {
         if self.buf.is_empty() {
             None
         } else {
             Some(std::mem::take(&mut self.buf))
         }
     }
+
 }
 
-// The splitter is codec-agnostic: both AUD types are checked against
-// both codecs' values because an AU head is identified structurally —
-// H.264 AUD is type 9 with a 1-byte header, HEVC AUD is type 35 with a
-// 2-byte header; checking both patterns at a start code is unambiguous
-// for streams this encoder produces (AUD present in both configs).
-fn is_aud_for_stream(data: &[u8], offset: usize, prefix: usize) -> bool {
-    is_aud(Codec::H264, data, offset, prefix) || is_aud(Codec::Hevc, data, offset, prefix)
+/// True when the NAL at `offset` carries picture data: H.264 coded
+/// slice / IDR (types 1 and 5), or any HEVC VCL type (0..=31 covers
+/// TRAIL/IDR/CRA pictures; headers and SEI live above 31).
+fn is_slice(codec: Codec, data: &[u8], offset: usize, prefix: usize) -> bool {
+    let t = nal_type(codec, data, offset, prefix);
+    match codec {
+        Codec::H264 => t == 1 || t == 5,
+        Codec::Hevc => t <= 31,
+    }
 }

@@ -7,3 +7,4 @@ description = "Video encoding adapter: raw BGRA frames to H.264/HEVC Annex B via
 
 [dependencies]
 relay-engine-ports = { path = "../ports" }
+libc = "0.2"

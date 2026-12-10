@@ -90,8 +90,72 @@ pub struct RawFrame {
 pub struct EncodedPacket {
     pub codec: Codec,
     pub keyframe: bool,
+    /// Capture timestamp of the frame this packet was encoded from,
+    /// microseconds since engine start (same clock as `RawFrame`).
     pub timestamp_us: u64,
+    /// Encoded output size in pixels, after any configured scaling.
+    pub width: u32,
+    pub height: u32,
     pub data: Vec<u8>,
+}
+
+/// Bitrate discipline for an encoder: aim at `target_bps` on average,
+/// never burst past `target_bps * peak_ratio_x100 / 100` (135 means
+/// peaks are capped at 1.35x the target). The adapter translates this
+/// into its backend's rate-control knobs (VBV buffer and friends).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RateControl {
+    pub target_bps: u32,
+    pub peak_ratio_x100: u32,
+}
+
+/// Which encoder backend to use. `Auto` lets the adapter probe the
+/// machine (hardware first, software fallback) and report what
+/// actually took effect via `Encoder::backend_name`; naming a
+/// specific backend still falls back to software when that backend
+/// cannot really encode on this machine, again reported honestly.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EncoderBackend {
+    Auto,
+    Software,
+    Vaapi,
+    Nvenc,
+    Qsv,
+}
+
+impl EncoderBackend {
+    pub fn name(self) -> &'static str {
+        match self {
+            EncoderBackend::Auto => "auto",
+            EncoderBackend::Software => "software",
+            EncoderBackend::Vaapi => "vaapi",
+            EncoderBackend::Nvenc => "nvenc",
+            EncoderBackend::Qsv => "qsv",
+        }
+    }
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "auto" => Some(EncoderBackend::Auto),
+            "software" => Some(EncoderBackend::Software),
+            "vaapi" => Some(EncoderBackend::Vaapi),
+            "nvenc" => Some(EncoderBackend::Nvenc),
+            "qsv" => Some(EncoderBackend::Qsv),
+            _ => None,
+        }
+    }
+}
+
+/// Everything an encoder needs to (re)start its pipeline. Output is
+/// scaled by `scale_num / scale_den` (1/1 = native size); the
+/// adapter rounds output dimensions down to even numbers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EncoderConfig {
+    pub codec: Codec,
+    pub fps: u32,
+    pub rate: RateControl,
+    pub scale_num: u32,
+    pub scale_den: u32,
+    pub backend: EncoderBackend,
 }
 
 /// What the capturer is pointed at.
@@ -118,12 +182,33 @@ pub trait Capturer: Send {
 }
 
 /// An encoder turns raw frames into access units of one codec.
+///
+/// Feeding and publishing are decoupled: `submit` hands a frame to
+/// the encoder (it may block briefly on the backend; call it from a
+/// dedicated encoding thread), and finished packets stream out of
+/// the channel returned by `take_packets` the moment they are
+/// encoded — nobody polls the encoder for output.
 pub trait Encoder: Send {
     fn codec(&self) -> Codec;
-    /// Feed one frame; returns zero or more packets ready to send.
-    fn encode(&mut self, frame: &RawFrame) -> Result<Vec<EncodedPacket>>;
-    /// Force the next emitted frame to be a keyframe.
+    /// The backend actually in effect, as the concrete encoder name
+    /// (for example "libx264", "h264_vaapi", "hevc_nvenc"). This is
+    /// the probed reality, not the requested `EncoderBackend`.
+    fn backend_name(&self) -> &'static str;
+    /// The configuration currently in effect (the last one given at
+    /// construction or via `reconfigure`).
+    fn config(&self) -> EncoderConfig;
+    /// Feed one frame. A frame whose size differs from the running
+    /// pipeline restarts the pipeline at the new size.
+    fn submit(&mut self, frame: &RawFrame) -> Result<()>;
+    /// Take the packet stream. Call exactly once; packets flow from
+    /// this channel as soon as each access unit is encoded, across
+    /// pipeline restarts.
+    fn take_packets(&mut self) -> std::sync::mpsc::Receiver<EncodedPacket>;
+    /// Force the next submitted frame to be encoded as a keyframe.
     fn request_keyframe(&mut self);
+    /// Replace the configuration; takes effect on the next
+    /// `submit` (the pipeline restarts then, not mid-frame).
+    fn reconfigure(&mut self, config: EncoderConfig);
 }
 
 /// An input sink applies decoded input records to the host.
