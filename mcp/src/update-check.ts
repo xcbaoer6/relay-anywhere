@@ -14,12 +14,45 @@
 // the desktop is idle, never in the middle of a session. There is
 // no schedule and no waiting period — this status is the report,
 // the timer is the actor.
+//
+// Update channels: a host follows either the stable channel (the
+// latest published release, GitHub's own notion) or the beta
+// channel (the newest non-draft release, pre-releases included).
+// The channel is chosen by `install.sh --channel <stable|beta>`,
+// which writes an `update-channel` file into the state dir; the
+// RELAY_UPDATE_CHANNEL environment variable overrides it. Each
+// channel keeps its own cache file, so switching channels never
+// mixes answers.
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { VERSION } from "./version.js";
 
+export type UpdateChannel = "stable" | "beta";
+
+/**
+ * Which channel this host follows: the RELAY_UPDATE_CHANNEL
+ * environment variable wins, then the `update-channel` file in the
+ * state dir (written by `install.sh --channel`), else stable.
+ */
+export function resolveUpdateChannel(
+  stateDir: string,
+  env: NodeJS.ProcessEnv = process.env,
+): UpdateChannel {
+  const fromEnv = env.RELAY_UPDATE_CHANNEL?.trim().toLowerCase();
+  if (fromEnv === "beta" || fromEnv === "stable") return fromEnv;
+  try {
+    const fromFile = readFileSync(join(stateDir, CHANNEL_FILE), "utf8").trim().toLowerCase();
+    if (fromFile === "beta" || fromFile === "stable") return fromFile;
+  } catch {
+    // No channel file: stable.
+  }
+  return "stable";
+}
+
 export interface UpdateStatus {
+  /** The update channel this host follows. */
+  channel: UpdateChannel;
   /** The version this bridge is running. */
   current: string;
   /** The latest published release version, or null when never checked successfully. */
@@ -44,14 +77,19 @@ export interface UpdateStatus {
 
 const REPO = "xcbaoer6/relay-anywhere";
 const LATEST_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
+const LIST_URL = `https://api.github.com/repos/${REPO}/releases?per_page=10`;
+const CHANNEL_FILE = "update-channel";
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
 /** A cache whose latest is older than the running version is provably
  * stale (this build was installed after the check); re-checking it is
  * throttled to this shorter interval instead of the daily one. */
 const STALE_RETRY_MS = 5 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 5000;
-const CACHE_FILE = "update-check.json";
 const AUTO_FLAG_FILE = "auto-update.enabled";
+
+function cacheFileFor(channel: UpdateChannel): string {
+  return channel === "beta" ? "update-check.beta.json" : "update-check.json";
+}
 
 interface CacheFile {
   checkedAtMs: number;
@@ -93,10 +131,14 @@ function firstLineSummary(body: unknown): string | null {
 export class UpdateChecker {
   private cache: CacheFile | null = null;
   private lastAttemptMs = 0;
+  private readonly channel: UpdateChannel;
 
   constructor(private readonly stateDir: string) {
+    this.channel = resolveUpdateChannel(stateDir);
     try {
-      const parsed = JSON.parse(readFileSync(join(stateDir, CACHE_FILE), "utf8")) as CacheFile;
+      const parsed = JSON.parse(
+        readFileSync(join(stateDir, cacheFileFor(this.channel)), "utf8"),
+      ) as CacheFile;
       if (typeof parsed?.latest === "string" && typeof parsed?.checkedAtMs === "number") {
         this.cache = parsed;
         this.lastAttemptMs = parsed.checkedAtMs;
@@ -124,6 +166,7 @@ export class UpdateChecker {
     const autoEnabled = existsSync(join(this.stateDir, AUTO_FLAG_FILE));
     const pendingVersion = autoEnabled && updateAvailable && this.cache ? this.cache.latest : null;
     return {
+      channel: this.channel,
       current: VERSION,
       latest: this.cache?.latest ?? null,
       updateAvailable,
@@ -140,22 +183,28 @@ export class UpdateChecker {
 
   private async refresh(now: number): Promise<void> {
     try {
-      const res = await fetch(LATEST_URL, {
+      const res = await fetch(this.channel === "beta" ? LIST_URL : LATEST_URL, {
         headers: { "User-Agent": `relay-anywhere-mcp/${VERSION}`, Accept: "application/vnd.github+json" },
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
       if (!res.ok) return;
-      const data = (await res.json()) as { tag_name?: unknown; html_url?: unknown; body?: unknown };
-      if (typeof data.tag_name !== "string") return;
+      const data = (await res.json()) as
+        | { tag_name?: unknown; html_url?: unknown; body?: unknown; draft?: unknown }
+        | Array<{ tag_name?: unknown; html_url?: unknown; body?: unknown; draft?: unknown }>;
+      // Stable reads GitHub's /releases/latest object; beta reads the
+      // release list (newest first) and takes the first non-draft,
+      // pre-releases included — that is the whole point of the channel.
+      const release = Array.isArray(data) ? data.find((entry) => entry?.draft !== true) : data;
+      if (!release || typeof release.tag_name !== "string") return;
       this.cache = {
         checkedAtMs: now,
-        latest: data.tag_name.replace(/^v/, ""),
-        releaseUrl: typeof data.html_url === "string" ? data.html_url : null,
-        notes: firstLineSummary(data.body),
+        latest: release.tag_name.replace(/^v/, ""),
+        releaseUrl: typeof release.html_url === "string" ? release.html_url : null,
+        notes: firstLineSummary(release.body),
       };
       try {
         mkdirSync(this.stateDir, { recursive: true });
-        writeFileSync(join(this.stateDir, CACHE_FILE), JSON.stringify(this.cache), "utf8");
+        writeFileSync(join(this.stateDir, cacheFileFor(this.channel)), JSON.stringify(this.cache), "utf8");
       } catch {
         // A read-only state dir must not break the check itself.
       }

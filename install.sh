@@ -13,9 +13,16 @@
 # and prints the watch link, the MCP endpoint, the token and a
 # ready-to-paste agent configuration.
 #
-# Usage:  ./install.sh [--auto-update] [--no-browser]
+# Usage:  ./install.sh [--auto-update] [--no-browser] [--channel <stable|beta>]
 #         ./install.sh --update [--auto]
 # --no-browser   Skip the desktop browser component.
+# --channel      Update channel this host follows: stable (default)
+#                tracks the latest published release; beta also
+#                takes pre-releases. Recorded in the state dir's
+#                update-channel file, which the bridge's update
+#                checker and --update both read. RELAY_UPDATE_CHANNEL
+#                in the bridge's environment overrides the file for
+#                the checker.
 # Re-running is safe: every step is idempotent.
 #
 # --update       Update an existing install to the latest release tag:
@@ -67,15 +74,35 @@ MODE="install"
 AUTO_UPDATE=0
 UPDATE_AUTO=0
 BROWSER=1
-for arg in "$@"; do
-  case "$arg" in
+CHANNEL=""
+while [ $# -gt 0 ]; do
+  case "$1" in
     --update) MODE="update" ;;
     --auto-update) AUTO_UPDATE=1 ;;
     --auto) UPDATE_AUTO=1 ;;
     --no-browser) BROWSER=0 ;;
-    *) die "unknown argument: $arg (expected --update, --auto, --auto-update or --no-browser)" ;;
+    --channel) shift; [ $# -gt 0 ] || die "--channel needs a value (stable or beta)"; CHANNEL="$1" ;;
+    --channel=*) CHANNEL="${1#--channel=}" ;;
+    *) die "unknown argument: $1 (expected --update, --auto, --auto-update, --no-browser or --channel)" ;;
   esac
+  shift
 done
+case "$CHANNEL" in
+  ""|stable|beta) ;;
+  *) die "unknown update channel: $CHANNEL (expected stable or beta)" ;;
+esac
+# Record an explicitly chosen channel before anything else runs, so
+# both the bridge's checker and a later bare --update follow it.
+if [ -n "$CHANNEL" ]; then
+  mkdir -p "$STATE_DIR"
+  printf '%s' "$CHANNEL" > "$STATE_DIR/update-channel"
+fi
+# The effective channel: explicit flag, else the recorded file, else stable.
+EFFECTIVE_CHANNEL="$CHANNEL"
+if [ -z "$EFFECTIVE_CHANNEL" ] && [ -f "$STATE_DIR/update-channel" ]; then
+  EFFECTIVE_CHANNEL="$(cat "$STATE_DIR/update-channel")"
+fi
+[ -n "$EFFECTIVE_CHANNEL" ] || EFFECTIVE_CHANNEL="stable"
 
 SUDO=""
 if [ "$(id -u)" -ne 0 ]; then
@@ -160,10 +187,15 @@ if [ "$MODE" = "update" ]; then
   CUR_VER="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$BRIDGE_DIR/package.json" | head -1)"
   [ -n "$CUR_VER" ] || die "cannot read the installed bridge version from $BRIDGE_DIR/package.json"
   git -C "$SCRIPT_DIR" fetch --tags --quiet origin || die "git fetch failed; cannot learn the latest release"
-  LATEST_TAG="$(git -C "$SCRIPT_DIR" tag -l 'v*' | sort -V | tail -1)"
+  if [ "$EFFECTIVE_CHANNEL" = "beta" ]; then
+    LATEST_TAG="$(git -C "$SCRIPT_DIR" tag -l 'v*' | sort -V | tail -1)"
+  else
+    # Stable skips pre-release tags (anything with a -suffix).
+    LATEST_TAG="$(git -C "$SCRIPT_DIR" tag -l 'v*' | grep -v -- '-' | sort -V | tail -1)"
+  fi
   [ -n "$LATEST_TAG" ] || die "no release tags found in this clone"
   LATEST_VER="${LATEST_TAG#v}"
-  info "installed: $CUR_VER — latest release: $LATEST_VER"
+  info "installed: $CUR_VER — latest release ($EFFECTIVE_CHANNEL channel): $LATEST_VER"
   if [ "$CUR_VER" = "$LATEST_VER" ]; then
     info "already at the latest release; nothing to do"
     exit 0
