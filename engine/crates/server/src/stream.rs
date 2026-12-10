@@ -100,7 +100,14 @@ pub async fn run_stream(
                         Some(Outbound::Frame(bytes)) => {
                             let (_, target_bps, _, _) = *send_state.encoder_facts.lock().unwrap();
                             if target_bps > 0 {
-                                pacer.set_rate((target_bps as u64 * 135 / 100) / 8);
+                                // Pace at twice the target, well
+                                // above the encoder's own 1.35x peak
+                                // cap: pacing exists to stop bursts
+                                // filling router buffers, not to add
+                                // a second rate limiter that holds
+                                // keyframes back and breaks the delta
+                                // chain behind them.
+                                pacer.set_rate((target_bps as u64 * 2) / 8);
                             }
                             let wait = pacer.wait_for(bytes.len(), std::time::Instant::now());
                             if wait.is_zero() {

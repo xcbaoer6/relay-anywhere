@@ -1,7 +1,15 @@
 import type { FrameDecoder } from '../../ports/frame-decoder.js';
 
-/** Steady-state queue cap: bounds decode latency once frames flow. */
-const MAX_DECODE_QUEUE = 4;
+/** Steady-state queue cap. This must clear the deepest decoder
+ *  pipeline in the wild (WebKit holds roughly a dozen chunks in
+ *  flight during normal flow): a cap below the pipeline depth
+ *  refuses frames the decoder would happily take, breaks the
+ *  delta chain, and forces a keyframe restart cycle that presents
+ *  as one jump every second or two — far worse than the latency
+ *  the cap was meant to bound. When the decoder keeps up, the
+ *  queue stays near-empty whatever the cap; the cap only bites a
+ *  decoder that is truly behind, and 16 still bounds that. */
+const MAX_DECODE_QUEUE = 16;
 /** Cap before the decoder has caught up. WebKit's VideoDecoder buffers
  *  roughly a dozen chunks (~1 s) before its first output; a tight cap
  *  starves it — the queue fills, deltas drop, the requested keyframe

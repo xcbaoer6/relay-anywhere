@@ -13,12 +13,34 @@ use crate::adapt::{base_bitrate_bps, ladder};
 use crate::state::SharedState;
 use relay_engine_encode_ffmpeg::FfmpegEncoder;
 use relay_engine_ports::{
-    Codec, Encoder, EncoderBackend, EncoderConfig, RateControl, RawFrame,
+    Codec, Encoder, EncoderBackend, EncoderConfig, EncoderPreset, RateControl, RawFrame,
 };
 use relay_engine_protocol::ServerMessage;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// Minimum spacing between encoder reconfigurations. Applying a
+/// new ladder rung restarts ffmpeg (keyframe + a visible gap), so
+/// rung changes that arrive faster than this are coalesced: only
+/// the latest desired config is applied when the cooldown ends,
+/// and a level that recovers inside the window costs no restart
+/// at all. Codec switches apply immediately — the viewer is
+/// already reconfiguring its decoder for those.
+const RECONFIGURE_COOLDOWN: Duration = Duration::from_secs(4);
+
+/// Output-pixel ceiling for the superfast software preset.
+/// Ultrafast is a quality hole (~4.5 dB below superfast at equal
+/// bitrate on real video) but superfast costs real CPU; above
+/// 1280x800-class output a weak host keeps frame rate with
+/// ultrafast instead. Ladder downscaling re-enters superfast.
+const SUPERFAST_MAX_PIXELS: u64 = 1280 * 800;
+/// Mailbox displacement above this fraction over a check window
+/// means the encoder cannot keep up with capture: fall back to
+/// ultrafast for the rest of the session (fluidity first; the
+/// next session retries superfast).
+const PRESET_FALLBACK_DISPLACED_RATIO: f64 = 0.2;
+const PRESET_CHECK_WINDOW: Duration = Duration::from_secs(2);
 
 /// Operator-chosen capture/encode settings (config file).
 #[derive(Debug, Clone, Copy)]
@@ -33,6 +55,8 @@ pub struct EncodeSettings {
 pub struct FrameMailbox {
     slot: Mutex<Option<RawFrame>>,
     ready: Condvar,
+    puts: AtomicU64,
+    displaced: AtomicU64,
 }
 
 impl FrameMailbox {
@@ -40,6 +64,8 @@ impl FrameMailbox {
         Arc::new(FrameMailbox {
             slot: Mutex::new(None),
             ready: Condvar::new(),
+            puts: AtomicU64::new(0),
+            displaced: AtomicU64::new(0),
         })
     }
 
@@ -49,8 +75,20 @@ impl FrameMailbox {
         let mut slot = self.slot.lock().unwrap();
         let displaced = slot.replace(frame).is_some();
         drop(slot);
+        self.puts.fetch_add(1, Ordering::Relaxed);
+        if displaced {
+            self.displaced.fetch_add(1, Ordering::Relaxed);
+        }
         self.ready.notify_one();
         displaced
+    }
+
+    /// (puts, displaced) counters for encoder-throughput checks.
+    fn counts(&self) -> (u64, u64) {
+        (
+            self.puts.load(Ordering::Relaxed),
+            self.displaced.load(Ordering::Relaxed),
+        )
     }
 
     fn take(&self) -> RawFrame {
@@ -72,6 +110,7 @@ fn effective_config(
     codec: Codec,
     width: u32,
     height: u32,
+    preset_fallback: bool,
 ) -> EncoderConfig {
     let level = state.adapt.lock().unwrap().level();
     let rung = ladder(level);
@@ -95,6 +134,15 @@ fn effective_config(
         scale_num: rung.scale_num,
         scale_den: rung.scale_den,
         backend: settings.backend,
+        preset: {
+            let out_px = (u64::from(width) * u64::from(rung.scale_num) / u64::from(rung.scale_den))
+                * (u64::from(height) * u64::from(rung.scale_num) / u64::from(rung.scale_den));
+            if preset_fallback || out_px > SUPERFAST_MAX_PIXELS {
+                EncoderPreset::Ultrafast
+            } else {
+                EncoderPreset::Superfast
+            }
+        },
     }
 }
 
@@ -107,7 +155,7 @@ pub fn spawn_encode(
     initial_codec: Codec,
 ) {
     let (w, h) = *state.geometry.lock().unwrap();
-    let initial = effective_config(&state, settings, initial_codec, w.max(2), h.max(2));
+    let initial = effective_config(&state, settings, initial_codec, w.max(2), h.max(2), false);
     let mut encoder = FfmpegEncoder::new(initial);
     let packets = encoder.take_packets();
 
@@ -133,24 +181,68 @@ pub fn spawn_encode(
         });
     }
 
-    std::thread::spawn(move || loop {
+    std::thread::spawn(move || {
+        let mut last_reconfigure: Option<Instant> = None;
+        let mut preset_fallback = false;
+        let mut preset_check_at = Instant::now();
+        let mut preset_counts = mailbox.counts();
+        loop {
         let frame = mailbox.take();
+        // Encoder-throughput check: if capture frames are being
+        // displaced in the mailbox, the encoder is behind and
+        // presented frame rate is encoder-bound. Shed preset
+        // quality before shedding frames.
+        let mut force_reconfigure = false;
+        if !preset_fallback && preset_check_at.elapsed() >= PRESET_CHECK_WINDOW {
+            let (puts, displaced) = mailbox.counts();
+            let window_puts = puts - preset_counts.0;
+            let window_displaced = displaced - preset_counts.1;
+            preset_counts = (puts, displaced);
+            preset_check_at = Instant::now();
+            if window_puts >= 30
+                && window_displaced as f64 / window_puts as f64
+                    > PRESET_FALLBACK_DISPLACED_RATIO
+                && encoder.config().preset == EncoderPreset::Superfast
+            {
+                preset_fallback = true;
+                force_reconfigure = true;
+                eprintln!(
+                    "relay-engine: encoder behind capture ({window_displaced}/{window_puts} frames displaced); preset superfast -> ultrafast"
+                );
+            }
+        }
         let codec = *state.codec_desired.lock().unwrap();
-        let desired = effective_config(&state, settings, codec, frame.width, frame.height);
+        let desired = effective_config(
+            &state,
+            settings,
+            codec,
+            frame.width,
+            frame.height,
+            preset_fallback,
+        );
         if desired != encoder.config() {
-            encoder.reconfigure(desired);
-            *state.codec_active.lock().unwrap() = codec;
+            let codec_switch = desired.codec != encoder.config().codec;
+            let cooled = last_reconfigure
+                .map(|at| at.elapsed() >= RECONFIGURE_COOLDOWN)
+                .unwrap_or(true);
+            if codec_switch || force_reconfigure || cooled {
+                encoder.reconfigure(desired);
+                last_reconfigure = Some(Instant::now());
+                *state.codec_active.lock().unwrap() = codec;
+            }
         }
         if state.take_keyframe_request() {
             encoder.request_keyframe();
         }
+        // Report the config actually in force, not a deferred one.
+        let active = encoder.config();
         match encoder.submit(&frame) {
             Ok(()) => {
                 let level = state.adapt.lock().unwrap().level();
                 *state.encoder_facts.lock().unwrap() = (
                     encoder.backend_name(),
-                    desired.rate.target_bps,
-                    desired.fps,
+                    active.rate.target_bps,
+                    active.fps,
                     level,
                 );
             }
@@ -161,13 +253,14 @@ pub fn spawn_encode(
                 let level = state.adapt.lock().unwrap().level();
                 *state.encoder_facts.lock().unwrap() = (
                     encoder.backend_name(),
-                    desired.rate.target_bps,
-                    desired.fps,
+                    active.rate.target_bps,
+                    active.fps,
                     level,
                 );
                 eprintln!("relay-engine: encoder error: {}", e.message);
                 std::thread::sleep(Duration::from_millis(200));
             }
+        }
         }
     });
 }

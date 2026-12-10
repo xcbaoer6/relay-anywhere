@@ -138,13 +138,31 @@ pub fn encoder_args(
 
     // Scale (and convert) before upload so hardware encoders only
     // ever see their native surface format at the output size.
+    // At native size there is no scale step at all: a same-size
+    // swscale pass over every frame is pure CPU on the host that
+    // is also playing the video being captured.
+    let native = out_w == in_width && out_h == in_height;
     let filter = match backend {
         ResolvedBackend::Software | ResolvedBackend::Nvenc => {
-            format!("scale={out_w}:{out_h},format=yuv420p")
+            if native {
+                "format=yuv420p".to_string()
+            } else {
+                format!("scale={out_w}:{out_h},format=yuv420p")
+            }
         }
-        ResolvedBackend::Vaapi => format!("scale={out_w}:{out_h},format=nv12,hwupload"),
+        ResolvedBackend::Vaapi => {
+            if native {
+                "format=nv12,hwupload".to_string()
+            } else {
+                format!("scale={out_w}:{out_h},format=nv12,hwupload")
+            }
+        }
         ResolvedBackend::Qsv => {
-            format!("scale={out_w}:{out_h},format=nv12,hwupload=extra_hw_frames=64")
+            if native {
+                "format=nv12,hwupload=extra_hw_frames=64".to_string()
+            } else {
+                format!("scale={out_w}:{out_h},format=nv12,hwupload=extra_hw_frames=64")
+            }
         }
     };
     args.extend(["-vf".into(), filter]);
@@ -160,7 +178,7 @@ pub fn encoder_args(
     let gop = gop_frames(config);
     match (config.codec, backend) {
         (Codec::H264, ResolvedBackend::Software) => args.extend(strs(&[
-            "-preset", "ultrafast", "-tune", "zerolatency", "-sc_threshold", "0",
+            "-preset", config.preset.name(), "-tune", "zerolatency", "-sc_threshold", "0",
             "-x264-params", "repeat-headers=1:aud=1",
         ])),
         (Codec::Hevc, ResolvedBackend::Software) => args.extend(strs(&[
@@ -206,6 +224,7 @@ pub fn encoder_args(
 fn strs(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| s.to_string()).collect()
 }
+
 
 #[cfg(test)]
 mod tests;

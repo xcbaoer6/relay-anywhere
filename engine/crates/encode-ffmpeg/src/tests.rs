@@ -2,7 +2,7 @@
 // single-responsibility and under the size limit.
 
 use super::*;
-use relay_engine_ports::{EncoderBackend, RateControl};
+use relay_engine_ports::{EncoderBackend, EncoderPreset, RateControl};
 use std::time::Duration;
 
 fn config() -> EncoderConfig {
@@ -13,6 +13,7 @@ fn config() -> EncoderConfig {
         scale_num: 1,
         scale_den: 1,
         backend: EncoderBackend::Software,
+        preset: EncoderPreset::Ultrafast,
     }
 }
 

@@ -60,13 +60,34 @@ use std::time::Duration;
 /// Queueing delay (recent min RTT minus baseline min RTT) above
 /// which a connection counts as congested. Calibrated for WAN RTTs;
 /// uulan's 10 ms LAN threshold would misfire across the internet.
-const CONGESTED_QUEUEING: Duration = Duration::from_millis(30);
-/// Queueing delay below which a connection counts as clean.
-const CLEAN_QUEUEING: Duration = Duration::from_millis(10);
+/// The baseline is a single lucky probe, so the recent minimum of
+/// an ordinary Wi-Fi/tunnel path sits tens of milliseconds above it
+/// with no queue anywhere — the threshold must clear that jitter
+/// gap, or every viewer cascades to the bottom rung and stays
+/// there (fluidity dies to a measurement artefact, not congestion).
+const CONGESTED_QUEUEING: Duration = Duration::from_millis(80);
+/// Queueing delay below which a connection counts as clean. The
+/// band between clean and congested is neutral: neither step down
+/// nor step up, so borderline links hold their rung.
+const CLEAN_QUEUEING: Duration = Duration::from_millis(40);
 /// Decoder wait above which the viewer itself is the bottleneck.
-const DECODER_PRESSURE: Duration = Duration::from_millis(60);
-const DOWN_COOLDOWN: Duration = Duration::from_millis(1000);
-const CLEAN_WINDOW_FOR_UP: Duration = Duration::from_secs(8);
+/// Receive-to-present wait includes the decoder's own pipeline
+/// buffering (WebKit holds roughly a dozen chunks; a full decode
+/// queue at 30 fps is >100 ms of wait on a healthy decoder), so
+/// this must sit far above normal buffering or it punishes every
+/// phone viewer for its decoder's design.
+const DECODER_PRESSURE: Duration = Duration::from_millis(300);
+/// Congestion must persist this long before the first step down:
+/// a busy host CPU or a Wi-Fi roam delays probes for a second
+/// without the link queueing at all.
+const CONGESTED_SUSTAIN: Duration = Duration::from_secs(2);
+/// Decoder pressure must persist this long before stepping down.
+const DECODER_PRESSURE_SUSTAIN: Duration = Duration::from_secs(2);
+/// Minimum spacing between step-downs. Every level change restarts
+/// the encoder (keyframe + gap), so a cascade must give each rung
+/// time to relieve the link before paying for the next restart.
+const DOWN_COOLDOWN: Duration = Duration::from_secs(3);
+const CLEAN_WINDOW_FOR_UP: Duration = Duration::from_secs(3);
 const RECENT_WINDOW: Duration = Duration::from_secs(1);
 /// A connection with no RTT sample for this long no longer votes:
 /// pings run every 100 ms, so silence means the connection is dead
@@ -85,6 +106,7 @@ pub struct AdaptController {
     conns: HashMap<u64, ConnStats>,
     last_change_ms: u64,
     clean_since_ms: Option<u64>,
+    congested_since_ms: Option<u64>,
 }
 
 impl Default for AdaptController {
@@ -100,6 +122,7 @@ impl AdaptController {
             conns: HashMap::new(),
             last_change_ms: 0,
             clean_since_ms: None,
+            congested_since_ms: None,
         }
     }
 
@@ -124,6 +147,7 @@ impl AdaptController {
         if self.conns.is_empty() {
             self.level = 0;
             self.clean_since_ms = None;
+            self.congested_since_ms = None;
             self.last_change_ms = now_ms;
         }
     }
@@ -184,7 +208,7 @@ impl AdaptController {
         let stats = self.conns.entry(connection).or_default();
         if wait > DECODER_PRESSURE {
             let since = *stats.decoder_pressure_since_ms.get_or_insert(now_ms);
-            if now_ms.saturating_sub(since) >= 1000 {
+            if now_ms.saturating_sub(since) >= DECODER_PRESSURE_SUSTAIN.as_millis() as u64 {
                 stats.decoder_pressure_since_ms = Some(now_ms);
                 self.clean_since_ms = None;
                 return self.step_down(now_ms);
@@ -226,17 +250,26 @@ impl AdaptController {
             if absolute_only && self.level >= ABSOLUTE_MAX_LEVEL {
                 return None;
             }
+            // Congestion must persist before it costs a restart:
+            // transient probe delay (busy host, Wi-Fi roam) is not
+            // a queueing link.
+            let since = *self.congested_since_ms.get_or_insert(now_ms);
+            if now_ms.saturating_sub(since) < CONGESTED_SUSTAIN.as_millis() as u64 {
+                return None;
+            }
             return self.step_down(now_ms);
         }
+        self.congested_since_ms = None;
         if any_fresh && all_clean {
             let since = *self.clean_since_ms.get_or_insert(now_ms);
             if now_ms.saturating_sub(since) >= CLEAN_WINDOW_FOR_UP.as_millis() as u64 {
                 self.clean_since_ms = Some(now_ms);
                 return self.step_up(now_ms);
             }
-        } else {
-            self.clean_since_ms = None;
         }
+        // Neutral band (queueing between clean and congested) holds
+        // the rung and keeps the clean timer: a borderline link must
+        // not pin quality down forever by resetting recovery.
         None
     }
 

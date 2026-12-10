@@ -9,8 +9,14 @@
 //!   null sink unloaded when the source is dropped.
 //!
 //! Decoding/resampling is delegated to an ffmpeg child process reading
-//! the PulseAudio source and emitting 48 kHz stereo PCM in 20 ms
+//! the PulseAudio source and emitting 24 kHz stereo PCM in 20 ms
 //! chunks, the same "ffmpeg binary as adapter" pattern as video.
+//! 24 kHz halves the uncompressed rate versus 48 kHz (0.77 vs
+//! 1.54 Mbit/s): audio shares the viewer's link with video, and at
+//! 48 kHz it alone could starve the picture on a weak connection.
+//! The frame header carries rate/channels, so viewers need no
+//! change. Opus (protocol codec 2) is the proper end state and
+//! needs viewer capability negotiation first.
 
 use relay_engine_ports::{AudioSource, EngineError, Result};
 use relay_engine_protocol::audio::{AudioFrame, CODEC_PCM_S16LE};
@@ -18,7 +24,7 @@ use std::io::Read;
 use std::process::{Child, Command, Stdio};
 use std::time::Instant;
 
-pub const SAMPLE_RATE: u32 = 48_000;
+pub const SAMPLE_RATE: u32 = 24_000;
 pub const CHANNELS: u16 = 2;
 const CHUNK_BYTES: usize = (SAMPLE_RATE as usize / 50) * CHANNELS as usize * 2; // 20 ms
 
@@ -102,7 +108,7 @@ impl PulseAudioSource {
                 "-ac",
                 "2",
                 "-ar",
-                "48000",
+                "24000",
                 "-f",
                 "s16le",
                 "-",

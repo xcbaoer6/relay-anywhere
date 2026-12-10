@@ -1,10 +1,14 @@
 //! The quality ladder: rungs the controller steps between, and
 //! the base bitrate a picture size starts from.
 
-/// One rung of the quality ladder. Level 0 is full quality; each
-/// step trades bitrate first, then frame rate, then resolution —
-/// in that order, because a slightly softer picture that stays
-/// responsive beats a sharp one that arrives late.
+/// One rung of the quality ladder. Level 0 is full quality.
+/// Fluidity first, sharpness second: bitrate and resolution are
+/// traded before frame rate, because a softer picture that moves
+/// smoothly beats a sharp one that jumps. Cutting resolution also
+/// cuts encode/decode CPU on both ends, which is often the real
+/// bottleneck; cutting frame rate never helps motion. Frame rate
+/// only falls on the last two rungs, where the link truly cannot
+/// carry more.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Ladder {
     pub level: u8,
@@ -20,10 +24,10 @@ pub struct Ladder {
 const RUNGS: &[Ladder] = &[
     Ladder { level: 0, bitrate_pct: 100, fps_cap: 0, scale_num: 1, scale_den: 1 },
     Ladder { level: 1, bitrate_pct: 70, fps_cap: 0, scale_num: 1, scale_den: 1 },
-    Ladder { level: 2, bitrate_pct: 45, fps_cap: 0, scale_num: 1, scale_den: 1 },
-    Ladder { level: 3, bitrate_pct: 30, fps_cap: 20, scale_num: 1, scale_den: 1 },
-    Ladder { level: 4, bitrate_pct: 30, fps_cap: 15, scale_num: 3, scale_den: 4 },
-    Ladder { level: 5, bitrate_pct: 20, fps_cap: 15, scale_num: 1, scale_den: 2 },
+    Ladder { level: 2, bitrate_pct: 50, fps_cap: 0, scale_num: 3, scale_den: 4 },
+    Ladder { level: 3, bitrate_pct: 35, fps_cap: 0, scale_num: 1, scale_den: 2 },
+    Ladder { level: 4, bitrate_pct: 25, fps_cap: 20, scale_num: 1, scale_den: 2 },
+    Ladder { level: 5, bitrate_pct: 15, fps_cap: 15, scale_num: 1, scale_den: 2 },
 ];
 
 pub fn ladder(level: u8) -> Ladder {

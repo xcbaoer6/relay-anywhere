@@ -15,7 +15,7 @@
 
 use crate::annexb;
 use crate::args::{encoder_args, vaapi_device, ResolvedBackend};
-use relay_engine_ports::{Codec, EncoderBackend, EncoderConfig};
+use relay_engine_ports::{Codec, EncoderBackend, EncoderConfig, EncoderPreset};
 use std::io::{Read, Write};
 use std::os::unix::io::AsRawFd;
 use std::process::{Command, Stdio};
@@ -173,6 +173,7 @@ mod tests {
             scale_num: 1,
             scale_den: 1,
             backend,
+            preset: EncoderPreset::Ultrafast,
         }
     }
 

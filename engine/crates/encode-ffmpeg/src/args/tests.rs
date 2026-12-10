@@ -2,7 +2,7 @@
 // single-responsibility and under the size limit.
 
 use super::*;
-use relay_engine_ports::RateControl;
+use relay_engine_ports::{EncoderPreset, RateControl};
 
 fn config() -> EncoderConfig {
     EncoderConfig {
@@ -12,6 +12,7 @@ fn config() -> EncoderConfig {
         scale_num: 1,
         scale_den: 1,
         backend: EncoderBackend::Auto,
+        preset: EncoderPreset::Superfast,
     }
 }
 
@@ -61,7 +62,7 @@ fn software_args_carry_rate_gop_and_no_scenecut() {
     assert_eq!(pair(&args, "-g"), Some("300"));
     assert_eq!(pair(&args, "-bf"), Some("0"));
     assert_eq!(pair(&args, "-sc_threshold"), Some("0"));
-    assert_eq!(pair(&args, "-vf"), Some("scale=1920:1080,format=yuv420p"));
+    assert_eq!(pair(&args, "-vf"), Some("format=yuv420p"), "native size must not pay a same-size scale pass");
 }
 
 #[test]
@@ -128,4 +129,14 @@ fn backend_name_parse_round_trips() {
         assert_eq!(EncoderBackend::parse(backend.name()), Some(backend));
     }
     assert_eq!(EncoderBackend::parse("cuda"), None);
+}
+
+#[test]
+fn x264_preset_comes_from_config() {
+    let args = encoder_args(&config(), ResolvedBackend::Software, 1280, 800, None);
+    assert_eq!(pair(&args, "-preset"), Some("superfast"));
+    let mut c = config();
+    c.preset = EncoderPreset::Ultrafast;
+    let args = encoder_args(&c, ResolvedBackend::Software, 1280, 800, None);
+    assert_eq!(pair(&args, "-preset"), Some("ultrafast"));
 }

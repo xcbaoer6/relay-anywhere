@@ -145,6 +145,25 @@ impl EncoderBackend {
     }
 }
 
+/// Software-encoder speed/quality trade-off. Superfast is the
+/// quality default where the host can afford it; ultrafast is the
+/// fluidity fallback for weak hosts and large pictures. Hardware
+/// backends ignore this (their low-latency presets are fixed).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EncoderPreset {
+    Ultrafast,
+    Superfast,
+}
+
+impl EncoderPreset {
+    pub fn name(self) -> &'static str {
+        match self {
+            EncoderPreset::Ultrafast => "ultrafast",
+            EncoderPreset::Superfast => "superfast",
+        }
+    }
+}
+
 /// Everything an encoder needs to (re)start its pipeline. Output is
 /// scaled by `scale_num / scale_den` (1/1 = native size); the
 /// adapter rounds output dimensions down to even numbers.
@@ -156,6 +175,7 @@ pub struct EncoderConfig {
     pub scale_num: u32,
     pub scale_den: u32,
     pub backend: EncoderBackend,
+    pub preset: EncoderPreset,
 }
 
 /// What the capturer is pointed at.
