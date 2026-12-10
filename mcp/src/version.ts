@@ -2,4 +2,4 @@
 // /health and in the MCP handshake; update-check.ts compares it
 // against the latest published release. Keep it in lock-step with
 // this package's package.json version and the repository release tag.
-export const VERSION = "1.0.0";
+export const VERSION = "1.1.0";
