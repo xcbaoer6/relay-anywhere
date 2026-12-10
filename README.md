@@ -2,158 +2,109 @@
 
 English | [简体中文](README.zh-CN.md)
 
-**Control a desktop from anywhere — if it has a browser, it can be the controller.**
+**Turn your server into a TV — you and your agent, on the same couch, watching the same screen.**
 
-relay-anywhere builds on the [screen-relay](https://github.com/vercel-labs/screen-relay)
-protocol by Vercel Labs. screen-relay streams a desktop (a Linux VM, sandbox or
-container, or the signed-in desktop of a Mac or Windows PC) into a browser as
-H.264 and lets humans and AI agents watch, click, type and take screenshots.
+When your agent is off working on a server, what are you doing?
+Probably staring at log lines, guessing what it's up to,
+guessing where it's stuck, guessing whether it actually finished.
 
-That means the controlling side was never tied to one platform: a phone, a
-tablet, or another computer all open the same viewer page and drive the same
-session. relay-anywhere is the home for that universal access layer — one
-browser entry point, no per-platform client apps.
+relay-anywhere changes that picture. The server's desktop becomes
+a live stream, and you watch it from a link. Every click your agent
+makes, every word it types, every window it opens — you see it all,
+like watching it work on a livestream. Want to lend a hand?
+Click into the picture and the mouse and keyboard are yours;
+the moment you take over, it stops and lets you drive.
+And when it's done, it has to hand in a screenshot of the result.
+No "trust me, it's fixed."
 
-## Status
+No client to install. No account to create.
+**One link and a browser — that's the whole requirement.**
+Phone, tablet, another computer: they all open the same screen.
 
-**v1.0.0 is released.** The self-built relay engine is now the default host engine, with file transfer, clipboard images, desktop audio and window selection in the viewer, and the interface in ten languages.
+## The three things it's best at
 
-relay-anywhere ships an MCP server that lets your own AI agent operate
-the same desktop you watch in the browser:
+### Watching TV together
 
-- **One MCP, two ways to act.** Semantic control (read the accessibility
-  tree, click and type by element) through an
-  [agent-desktop](https://github.com/vercel-labs/agent-desktop) adapter,
-  plus the relay's own screen channel for screenshots and raw pointer
-  input where the tree is blind (canvas, games, custom-drawn surfaces).
-- **One control owner at a time.** The agent, a person in the viewer and
-  the host CLI share the engine's single control session. When a person
-  takes control, the agent's writes stop with a clear
-  `HUMAN_HAS_CONTROL` answer instead of fighting for the mouse.
-- **Evidence, not claims.** The server hands every connected agent an
-  operating guide: look before you act, re-check after each step, and
-  finish with `task_done`, which attaches a fresh screenshot of the
-  result to the completion report.
-- **Token access.** The MCP endpoint is protected by bearer tokens that
-  are stored hashed, shown once when issued, and revocable at any time;
-  revocation takes effect immediately, including for connected clients.
-- **One-command install.** `./install.sh` installs the engine, the
-  semantic adapter and the MCP bridge on a Linux host, starts
-  everything, runs self-checks, and prints the watch link, the MCP
-  endpoint, the token and a ready-to-paste agent configuration.
-- **Updates that find you.** The bridge checks for a newer release at
-  most once a day. When one exists, `session_info` carries the notice
-  and the operating guide makes the connected agent tell you and ask
-  before updating — nothing replaces itself silently. On your yes,
-  `./install.sh --update` rebuilds, restarts, health-checks and rolls
-  back on failure. Prefer hands-free? `./install.sh --auto-update`
-  registers a timer that checks every 10 minutes — and even then an
-  update only installs at the first idle moment, never while the
-  desktop is in use, and your agent can tell you one is waiting. An
-  update restarts only the bridge; watching the desktop in a browser
-  is not interrupted.
+You and your agent look at the same desktop, the same picture.
+It acts, you watch. You act, it watches. Neither side ever wonders
+what the other just did. It's like casting your screen to the living-room
+TV — except this "TV" can sit anywhere: a cloud server, a little box
+at home, that old machine in the corner of the office.
 
-The verified paths now are:
+### Watching your agent work, live
 
-1. A screen-relay session running on a host desktop.
-2. The portal and viewer opened from a mobile or desktop browser.
-3. Watch, take control, operate the desktop, release control — plus
-   time-limited grant links that end on revocation or expiry.
-4. An agent connected over MCP operating the same desktop under the
-   same single-owner rule, with screenshot evidence for its work.
+Give your agent one sentence and it goes to work: opening browsers,
+filling forms, installing software, chasing down problems.
+You watch the whole thing like a livestream, progress in plain sight.
+If it starts heading the wrong way, you don't wait for a failure report —
+you grab the controls on the spot and steer it back.
+When it finishes, it calls `task_done` with a screenshot attached,
+so you accept the work itself, not a promise.
 
-The browser and MCP paths were tested against a real screen-relay
-engine on Linux. See the
-[v1.0.0 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v1.0.0).
+### One link is all it takes
 
-## Quick start — working in about 10 minutes
+The watching side installs nothing. Send someone the link and they
+watch in their browser. Want them to look but not touch? Issue a
+view-only guest pass. Fine with them driving? Issue a control pass.
+Guest passes expire on their own, and you can take one back any time —
+no password changes, no kicking people offline.
 
-You need three things: a **host** machine whose desktop will be controlled
-(a Linux VM, sandbox or container, or a Mac/Windows PC), the
-[screen-relay](https://github.com/vercel-labs/screen-relay) engine on that
-host, and **any browser** on the side doing the controlling. No client app
-to install, no account to create.
+## What else it does
 
-1. **Start the desktop session on the host.** Install screen-relay by
-   following its own guide (version 0.2.0 or newer), then start it with
-   desktop audio and microphone access disabled. Step 3 adds the public address:
+- **File transfer** — both directions between you and the host,
+  no cloud-drive detour.
+- **Clipboard images** — copy an image on one side, paste it on the other.
+- **Desktop audio** — hear what the host is playing.
+- **Window selection** — stream a single window instead of the whole desktop.
+- **Reliable CJK typing** — long pastes and fast batches land
+  character-for-character, nothing dropped, nothing mangled.
+- **Many machines, one screen** — the portal lines them up,
+  shows who's online, and you click the one you want to watch.
+- **Ten languages** — the interface speaks English, Chinese, Japanese,
+  Korean, German, French, Spanish, Portuguese, Russian and Traditional
+  Chinese, switchable on the fly.
 
-   ```sh
-   screen-relay up -d --audio-output off --mic off
-   ```
+## Getting started
 
-2. **Build the portal** (on the host, or anywhere, then copy `dist/`
-   to the host). Use the current Node.js LTS:
-
-   ```sh
-   npm ci
-   npm run build
-   ```
-
-3. **Serve the portal and the engine from one address.** This is the
-   one step that matters most: the portal page and the engine must
-   share a single HTTPS origin, or the browser will not let the page
-   fully talk to the engine (watching may work; control and share
-   links will not). The Caddy setup in
-   [Same-origin deployment (form A)](#same-origin-deployment-form-a)
-   below does exactly this. Restart the engine with that address:
-
-   ```sh
-   screen-relay down
-   screen-relay up -d --audio-output off --mic off --public https://example.com
-   screen-relay status --show-token   # note the session token
-   ```
-
-4. **Open the portal and add the session.** Append the token from
-   step 3 to your address as a fragment — `https://example.com/#token=<token>`
-   — and open it: the portal registers this origin's engine as its
-   local session automatically, and the plain address keeps working
-   in that browser from then on. (Equivalently, open the plain address
-   and choose **添加会话** (Add session), leave the engine address
-   empty (same origin) and paste the token by hand.) Connect — you
-   should see the live desktop; click into it to take control.
-
-5. **Letting someone else in?** Open the session details and issue a
-   temporary grant link instead of sharing your token. A viewing grant
-   lets the recipient watch; a control grant also lets them take over.
-   Grants expire on their own and can be revoked at any time.
-
-Host has no public address, or you want to reach it from outside your
-network? Pick one of the two [remote access recipes](#remote-access-recipes)
-below — they change how the address in step 3 is reached, nothing else.
-
-## Agent control over MCP
-
-The MCP bridge runs on the host, next to the desktop session, and gives
-an agent a single tool surface for the whole desktop:
-
-- **See** — `list_windows`, `snapshot`, `find_element`, `get_element`
-  read the accessibility tree; `screenshot` returns the actual screen.
-- **Act semantically** — `click`, `type_text`, `set_value`, `press_key`,
-  `scroll`, `launch_app`, `close_app`, `focus_window` work on elements.
-- **Act by coordinates** — `pointer_click`, `pointer_move`,
-  `pointer_type`, `pointer_key`, `pointer_scroll` go through the relay
-  control session for surfaces the tree cannot see.
-- **Stay honest** — `control_request` / `control_release` /
-  `control_status` manage the single control owner, and `task_done`
-  closes a task with a screenshot of the result attached.
-
-**Install (Linux).** From a checkout of this repository:
+On the Linux machine you want to watch, grab this repository and run:
 
 ```sh
 ./install.sh
 ```
 
-The script installs Node.js 22 if needed and the pinned `screen-relay`,
-builds the MCP bridge in `mcp/` with its bundled `agent-desktop`, registers it as a
-systemd service, starts the desktop session, runs self-checks, issues
-the first MCP token and prints everything you need: the watch link, the
-MCP endpoint (`http://127.0.0.1:8090/mcp` by default), the token, and
-agent configuration in two forms — remote MCP for agents that support
-HTTP servers, and a stdio shim (`mcp/dist/shim.js`) for agents that only
-speak stdio. Connecting an agent is one paste of that configuration.
+That's the whole ceremony. It installs the engine and the agent bridge,
+starts everything, runs self-checks, and prints three things:
+the **watch link** (open it and you're on the couch),
+the **agent configuration** (paste it into your agent and it's connected),
+and a **key** (the token, more below). From running the command
+to watching TV: about ten minutes.
 
-Manage tokens from the host at any time:
+Once connected, your agent can do roughly what you can do with a mouse
+and keyboard: see windows, read the interface, click buttons, type,
+scroll, launch apps. Where the interface can't be read — a game,
+a custom-drawn surface — it takes a screenshot and clicks by coordinates.
+The full toolbox is listed below.
+
+## House rules that keep it calm
+
+- **There's only one remote control.** At any moment exactly one side
+  is driving: your agent, or you in the browser. It never fights you
+  for the mouse — the instant you take over, its actions stop and it
+  says so plainly: a human has control.
+- **The key shows its face once.** The token your agent uses to get in
+  is displayed a single time when issued; the system keeps only its
+  fingerprint (a hash). Lost it, or want it gone? One command revokes it,
+  effective immediately, even for clients already connected.
+  Think of it as changing the lock.
+- **Updates knock first.** When a new version exists, your agent tells
+  you and asks before updating — nothing swaps itself out overnight.
+  Say yes and one command updates, rolling back on failure.
+  Prefer hands-free? Auto-update exists, but even then it only installs
+  while nobody is using the desktop. It will never interrupt your stream.
+- **Guest passes expire.** What you share is always a temporary link,
+  never your key. It runs out on its own, and you can revoke it early.
+
+Manage keys on the host any time:
 
 ```sh
 node /opt/relay-anywhere/mcp-bridge/dist/server.js token issue --name <name>
@@ -161,24 +112,48 @@ node /opt/relay-anywhere/mcp-bridge/dist/server.js token list
 node /opt/relay-anywhere/mcp-bridge/dist/server.js token revoke <id-or-name>
 ```
 
-Notes that matter:
+One thing worth saying out loud: the token is the only key to the agent
+entrance, and whoever holds it can direct an agent on this desktop.
+Keep the port on networks you trust, or tuck it behind the same tunnel
+or reverse proxy as the portal.
 
-- The token is the only credential for the MCP endpoint, and whoever
-  holds it can drive the desktop through an agent. Keep the port on
-  trusted networks, or put it behind the same tunnel or reverse proxy
-  as the portal.
-- On Linux, Chromium-based browsers publish their accessibility tree
-  only when the desktop's assistive-technology setting is on;
-  `install.sh` sets it. Without it, browser windows stay invisible to
-  semantic control (screenshots and pointer tools still work).
-- The fused MCP setup is verified on Linux hosts. macOS and Windows
-  hosts run the browser path today; their MCP verification is pending.
+## The agent's toolbox
 
-## Same-origin deployment (form A)
+Once connected, your agent holds this set of tools:
 
-The portal, viewer and engine share one HTTPS origin. This is the primary
-deployment for full session access and temporary links. Run Caddy on the same
-host as the engine and point your HTTPS hostname to Caddy.
+- **See** — `list_windows`, `snapshot`, `find_element`, `get_element`
+  read the interface structure; `screenshot` looks at the screen itself.
+- **Act on elements** — `click`, `type_text`, `set_value`, `press_key`,
+  `scroll`, `launch_app`, `close_app`, `focus_window`.
+- **Act by coordinates** — `pointer_click`, `pointer_move`, `pointer_type`,
+  `pointer_key`, `pointer_scroll`, for surfaces the interface tree can't see.
+- **Mind the rules** — `control_request` / `control_release` /
+  `control_status` manage who holds the remote; `task_done` closes
+  the job with a screenshot of the result attached.
+
+On connect, the server hands every agent an operating guide: look before
+you act, re-check after each step, hand in a picture when you're done.
+The rules aren't decoration — they're wired into how it works.
+
+One quirk to know: on Linux, Chromium-based browsers only share their
+interface structure when the desktop's accessibility setting is on.
+`install.sh` turns it on for you; without it, browser windows are
+invisible to the element tools (screenshots and coordinates still work).
+
+The full setup is verified on Linux hosts today. Mac and Windows hosts
+run the browser-watching path; agent control there is still to be verified.
+
+## Advanced: setting up the TV yourself
+
+The one command above is for most people. If you'd rather run the
+deployment yourself, or your host hides behind NAT where the outside
+world can't reach it, this part is for you.
+
+### Same-origin deployment (form A)
+
+The portal, viewer and engine share one HTTPS address. This is the
+setup for full session access and guest passes. Run Caddy on the same
+host as the engine and point your HTTPS hostname at it.
 
 1. Build the static bundle with the [current Node.js LTS release](https://nodejs.org/en/download).
 
@@ -187,20 +162,16 @@ host as the engine and point your HTTPS hostname to Caddy.
    npm run build
    ```
 
-2. Start the engine. Replace `https://example.com` with the exact HTTPS
-   origin of your portal. The engine can stay on its default loopback address
-   because Caddy runs on the same host.
+2. Start the engine, replacing `https://example.com` with your portal's
+   actual HTTPS address.
 
    ```sh
    screen-relay up -d --audio-output off --mic off --public https://example.com
    ```
 
-   The engine accepts the configured origin for browser requests. See
-   [screen-relay's remote access guide](https://screen-relay.dev/docs/remote-access).
+#### Caddyfile
 
-### Caddyfile
-
-Replace `example.com` with the same hostname and
+Replace `example.com` with your hostname and
 `/absolute/path/to/relay-anywhere/dist` with the absolute path to the build directory.
 
 ```caddy
@@ -223,15 +194,12 @@ and WebSocket subprotocol headers when adding any proxy in front of Caddy.
 Open the portal with the session token appended as a fragment —
 `https://<your-origin>/#token=<token>`, the token shown by
 `screen-relay status --show-token` — and the portal registers the
-co-located engine as its local session automatically. (Selecting
-**添加会话** (Add session), leaving the engine address empty and typing
-the token by hand does the same thing.) The portal stores the token in
-the current browser profile. Use a temporary
-grant from the session details when sharing access. A recipient with a viewing
-grant can see the desktop. A recipient with a control grant can also request
-control.
+co-located engine as its local session automatically. The token lives
+in your current browser profile. To share access, issue a guest pass
+from the session details: a view-only pass can watch the desktop,
+a control pass can also ask to drive.
 
-## Cross-origin portal (form B)
+### Cross-origin portal (form B)
 
 When the portal uses a different origin, set the engine address when adding a
 session. The engine must allow the portal origin for a session-token WebSocket.
@@ -240,31 +208,38 @@ The portal can still open the Viewer to attempt a WebSocket connection when
 HTTP probing is unavailable. Issue temporary links through the same-origin
 deployment.
 
-## Remote access recipes
+### When the host lives on a private network
 
-relay-anywhere only ever talks to an engine **address** — it does not
-care how that address becomes reachable. If the host sits behind NAT or
-on a network you do not control, use one of these two tunnels. Both keep
-the full same-origin setup above; they only change what carries the
-traffic, so nothing is degraded either way.
+relay-anywhere only ever talks to an engine **address** — it doesn't care
+how that address becomes reachable. If the host sits behind NAT or on a
+network you don't control, pick one of these two tunnels. Both keep the
+same-origin setup above; they only change what carries the traffic,
+so nothing is degraded either way.
 
 | Route | Pick it when | Who can open the address | Ready-made config |
 | --- | --- | --- | --- |
-| Cloudflare Tunnel | You want a stable public link you can bookmark and send to other people | Anyone with the link (the token and grants still guard the desktop) | [`deploy/examples/cloudflare-tunnel/`](deploy/examples/cloudflare-tunnel/) |
+| Cloudflare Tunnel | You want a stable public link you can bookmark and send to other people | Anyone with the link (the token and guest passes still guard the desktop) | [`deploy/examples/cloudflare-tunnel/`](deploy/examples/cloudflare-tunnel/) |
 | Tailscale | Only you and your own devices should ever reach the desktop | Devices signed in to your tailnet — nothing is exposed to the public internet | [`deploy/examples/tailscale/`](deploy/examples/tailscale/) |
 
 - **Cloudflare Tunnel** — `cloudflared` on the host dials out to
   Cloudflare and maps your hostname onto the local portal+engine
-  origin. No inbound ports, address stays the same, grant links keep
+  origin. No inbound ports, address stays the same, guest passes keep
   working. A no-account quick tunnel exists for one-off trials. Steps
   and config: the README inside the folder above.
 - **Tailscale** — the host joins your private tailnet and Tailscale
   Serve publishes the same origin under the host's tailnet name, with
   HTTPS. Safest option, but every viewing device (including anyone you
-  send a grant link to) must run Tailscale and be signed in — a portal
+  send a guest pass to) must run Tailscale and be signed in — a portal
   opened from the public internet cannot reach tailnet addresses.
   Steps, config and this warning in full: the README inside the folder
   above.
+
+## Status
+
+**v1.0.0 is released.** The self-built engine is the default host engine;
+file transfer, clipboard images, desktop audio and window selection live
+in the viewer; the interface speaks ten languages. See the
+[v1.0.0 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v1.0.0).
 
 ## Relationship to screen-relay
 
