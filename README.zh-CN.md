@@ -209,9 +209,10 @@ relay-anywhere 只认引擎的**地址**。这个地址是怎么变得能访问�
 
 ## 状态
 
-**v1.1.0 已发布。** 看 agent 干活能看见它的指针了；弱网也跟手、
-画面不糊；桌面静止时机器更省电；iPhone Safari 观看修复。变更见
-[v1.1.0 发布说明](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v1.1.0)。
+**v1.1.1 已发布。** 在远程桌面上看视频流畅了，不再一帧一帧地跳。
+看 agent 干活能看见它的指针；弱网也跟手、画面不糊；桌面静止时
+机器更省电；iPhone Safari 观看修复。变更见
+[v1.1.1 发布说明](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v1.1.1)。
 
 ## 与 screen-relay 的关系
 

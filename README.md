@@ -247,11 +247,12 @@ so nothing is degraded either way.
 
 ## Status
 
-**v1.1.0 is released.** You can see your agent's pointer while it works;
-weak networks stay responsive and the picture stays clear; a still
-desktop costs the machine almost nothing; watching on iPhone Safari
-works. See the
-[v1.1.0 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v1.1.0).
+**v1.1.1 is released.** Watching video on the remote desktop stays
+smooth now — no more frame-by-frame stutter. You can see your agent's
+pointer while it works; weak networks stay responsive and the picture
+stays clear; a still desktop costs the machine almost nothing;
+watching on iPhone Safari works. See the
+[v1.1.1 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v1.1.1).
 
 ## Relationship to screen-relay
 

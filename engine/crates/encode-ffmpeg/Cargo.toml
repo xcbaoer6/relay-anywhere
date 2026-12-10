@@ -1,6 +1,6 @@
 [package]
 name = "relay-engine-encode-ffmpeg"
-version = "1.1.0"
+version = "1.1.1"
 edition.workspace = true
 license.workspace = true
 description = "Video encoding adapter: raw BGRA frames to H.264/HEVC Annex B via an ffmpeg process"

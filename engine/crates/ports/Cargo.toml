@@ -1,6 +1,6 @@
 [package]
 name = "relay-engine-ports"
-version = "1.1.0"
+version = "1.1.1"
 edition.workspace = true
 license.workspace = true
 description = "Capability interfaces the relay engine core depends on; adapters implement them"
