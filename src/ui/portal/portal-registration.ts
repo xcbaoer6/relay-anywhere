@@ -5,6 +5,7 @@ import {
   type StoredSession,
 } from '../../ports/session-store.js';
 import { all, find, icon } from '../shared/dom.js';
+import { tr } from '../shared/i18n.js';
 import { probeMessage } from './portal-dashboard.js';
 
 export function bindRegistration(
@@ -41,7 +42,7 @@ export function bindRegistration(
     if (button.disabled) return;
     formError('');
     button.disabled = true;
-    button.innerHTML = '<span class="spin"></span>兔兔正在探测…';
+    button.innerHTML = `<span class="spin"></span>${tr('兔兔正在探测…')}`;
     try {
       const session = await registry.register(new FormData(form));
       form.reset();
@@ -50,7 +51,7 @@ export function bindRegistration(
       if (!result.reachable) {
         feedback(
           session.engineUrl
-            ? '异源引擎无法通过网页探测，可进入观看尝试连接。'
+            ? tr('异源引擎无法通过网页探测，可进入观看尝试连接。')
             : probeMessage(result.reason),
         );
       }
@@ -58,15 +59,15 @@ export function bindRegistration(
       if (error instanceof SessionRegistrationError) {
         formError(
           error.field === 'token'
-            ? '令牌要 64 位十六进制，好像没复制全'
-            : '请填写 HTTPS 引擎地址，同源部署可留空',
+            ? tr('令牌要 64 位十六进制，好像没复制全')
+            : tr('请填写 HTTPS 引擎地址，同源部署可留空'),
           error.field,
         );
         find(form, error.field === 'token' ? '#f-token' : '#f-addr').focus();
-      } else formError('保存会话失败，请检查浏览器存储。');
+      } else formError(tr('保存会话失败，请检查浏览器存储。'));
     } finally {
       button.disabled = false;
-      button.innerHTML = `${icon('sparkle')}添加并探测`;
+      button.innerHTML = `${icon('sparkle')}${tr('添加并探测')}`;
     }
   });
 }

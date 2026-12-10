@@ -2,32 +2,33 @@ import type { GrantRecord } from '../../ports/grant-service.js';
 import type { SessionProbe } from '../../ports/host-transport.js';
 import type { StoredSession } from '../../ports/session-store.js';
 import { all, esc, find, icon } from '../shared/dom.js';
+import { tr } from '../shared/i18n.js';
 
 export type Filter = 'all' | 'reachable' | 'busy' | 'offline';
 
 export function sessionState(probe?: SessionProbe, crossOrigin = false) {
-  if (!probe) return { tone: 'off', label: '待探测' };
-  if (crossOrigin && !probe.reachable) return { tone: 'off', label: '无法探测' };
-  if (probe.reason === 'busy') return { tone: 'warn', label: '占用' };
-  return probe.reachable ? { tone: 'ok', label: '可达' } : { tone: 'bad', label: '不可达' };
+  if (!probe) return { tone: 'off', label: tr('待探测') };
+  if (crossOrigin && !probe.reachable) return { tone: 'off', label: tr('无法探测') };
+  if (probe.reason === 'busy') return { tone: 'warn', label: tr('占用') };
+  return probe.reachable ? { tone: 'ok', label: tr('可达') } : { tone: 'bad', label: tr('不可达') };
 }
 
 export function probeMessage(reason?: string): string {
   switch (reason) {
     case 'unauthorized':
-      return '令牌无效或当前权限不足';
+      return tr('令牌无效或当前权限不足');
     case 'busy':
-      return '引擎正在处理其他连接';
+      return tr('引擎正在处理其他连接');
     case 'timeout':
-      return '引擎响应超时';
+      return tr('引擎响应超时');
     case 'protocol':
-      return '引擎返回了无法识别的响应';
+      return tr('引擎返回了无法识别的响应');
     case 'unsupported':
-      return '当前部署形态不支持此操作';
+      return tr('当前部署形态不支持此操作');
     case 'notFound':
-      return '在该地址找不到会话接口';
+      return tr('在该地址找不到会话接口');
     default:
-      return '会话不可达，请检查引擎和连接地址';
+      return tr('会话不可达，请检查引擎和连接地址');
   }
 }
 
@@ -56,7 +57,7 @@ function card(
   const { tone, label } = sessionState(probe, !!session.engineUrl);
   const offline = tone === 'bad';
   const minutesLeft = grant && remainingMinutes(grant);
-  const action = offline ? '重试探测' : '进入观看';
+  const action = offline ? tr('重试探测') : tr('进入观看');
   return `<li><div role="option" tabindex="0" class="card${offline ? ' is-unreachable' : ''}"
       data-session="${esc(session.id)}" aria-selected="${selected}">
       <span class="thumb">${icon('monitor')}<span class="dot dot--${tone}"></span></span>
@@ -65,7 +66,7 @@ function card(
           <span class="pill pill--${tone}"><span class="dot dot--${tone}"></span>${label}</span></span>
         <span class="card__metrics num"><span class="m-res">${resolution(probe)}</span>
           <span>—<i> fps</i></span><span>${probe?.latencyMs ?? '—'}<i> ms</i></span></span>
-        ${minutesLeft ? `<span class="card__badges"><span class="badge badge--grant" data-tip="授权剩 ${minutesLeft} 分钟">${icon('key')}${minutesLeft} 分</span></span>` : ''}
+        ${minutesLeft ? `<span class="card__badges"><span class="badge badge--grant" data-tip="${tr('授权剩 {n} 分钟', { n: minutesLeft })}">${icon('key')}${tr('{n} 分', { n: minutesLeft })}</span></span>` : ''}
       </span>
       <span class="card__go"><button type="button" class="ibtn ibtn--soft" data-card-action="${offline ? 'probe' : 'open'}"
         data-tip="${action}" aria-label="${action}">${icon(offline ? 'refresh' : 'eye')}</button></span>
@@ -99,13 +100,13 @@ function attentionItems(data: DashboardData) {
       entries.push(`<li class="att">
       <span class="att__ic att__ic--bad">${icon('unplug')}</span>
       <span class="att__text"><b>${name}</b><small>${probeMessage(probe?.reason)}</small></span>
-      <button type="button" class="btn btn--sm btn--primary" data-retry-session="${id}">${icon('refresh')}重试探测</button>
+      <button type="button" class="btn btn--sm btn--primary" data-retry-session="${id}">${icon('refresh')}${tr('重试探测')}</button>
     </li>`);
     if (minutes > 0 && minutes <= 10)
       entries.push(`<li class="att">
       <span class="att__ic att__ic--warn">${icon('clock')}</span>
-      <span class="att__text"><b>${name}</b><small>授权还剩 ${minutes} 分钟</small></span>
-      <button type="button" class="btn btn--sm btn--primary" data-renew-session="${id}">${icon('key')}续签</button>
+      <span class="att__text"><b>${name}</b><small>${tr('授权还剩 {n} 分钟', { n: minutes })}</small></span>
+      <button type="button" class="btn btn--sm btn--primary" data-renew-session="${id}">${icon('key')}${tr('续签')}</button>
     </li>`);
     return entries;
   });
@@ -160,7 +161,7 @@ export function renderDashboard(root: HTMLElement, data: DashboardData): void {
   );
   find(root, '[data-no-results]').hidden = loading || !sessions.length || !!rows.length;
   find(root, '[data-attention-title]').textContent = attention.length
-    ? `有 ${attention.length} 件事要你看一下`
-    : '暂无需要处理的会话';
+    ? tr('有 {n} 件事要你看一下', { n: attention.length })
+    : tr('暂无需要处理的会话');
   setHtml(find(root, '.attention-zone__list'), attention.join(''));
 }

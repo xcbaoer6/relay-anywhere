@@ -34,6 +34,33 @@
           ><span class="lbl">需处理</span></span
         >
       </div>
+      <span class="stat stat--online" data-online-badge
+        ><span class="dot dot--off" data-online-dot></span><b class="num" data-online-text>在线 0/0</b></span
+      >
+      <button
+        type="button"
+        class="ibtn ibtn--badge"
+        popovertarget="annPop"
+        data-anchor
+        data-tip="公告"
+        data-tip-pos="bottom"
+        aria-label="公告"
+      >
+        <svg class="i"><use href="#i-bell" /></svg>
+        <span class="ibtn__badge num" data-ann-badge hidden>0</span>
+      </button>
+      <button
+        type="button"
+        class="ibtn ibtn--lang"
+        popovertarget="langPop"
+        data-anchor
+        data-tip="语言"
+        data-tip-pos="bottom"
+        aria-label="语言"
+        data-lang-button
+      >
+        文
+      </button>
       <button
         type="button"
         class="ibtn"
@@ -45,6 +72,20 @@
         <svg class="i"><use href="#i-moon" /></svg>
       </button>
     </header>
+
+    <!-- 公告：悬浮卡 -->
+    <section class="announce-zone" id="annPop" popover data-component="announce-zone" aria-label="公告">
+      <div class="announce-zone__head">
+        <span>公告</span>
+        <button type="button" class="btn btn--sm" data-ann-read>全部标为已读</button>
+      </div>
+      <div class="announce-zone__list" data-ann-list></div>
+    </section>
+
+    <!-- 语言：悬浮菜单 -->
+    <div id="langPop" popover>
+      <div class="menu" data-lang-menu></div>
+    </div>
 
     <!-- 需处理：悬浮卡 -->
     <section
@@ -69,6 +110,16 @@
               ><span class="sr">搜索</span><svg class="i"><use href="#i-search" /></svg
               ><input class="input" type="search" placeholder="搜名称 / 地址"
             /></label>
+            <button
+              type="button"
+              class="ibtn btn-grid"
+              data-grid-toggle
+              data-tip="同屏观看"
+              aria-label="同屏观看"
+              aria-pressed="false"
+            >
+              <svg class="i"><use href="#i-grid" /></svg>
+            </button>
             <button
               type="button"
               class="ibtn ibtn--accent btn-add"
@@ -144,6 +195,18 @@
 
       <!-- session-detail -->
     </div>
+
+    <!-- ===== 同屏观看 ===== -->
+    <section class="grid-zone" data-grid-zone hidden aria-label="同屏观看">
+      <div class="grid-zone__bar">
+        <span class="grid-zone__title">同屏观看</span>
+        <span class="grid-zone__count num" data-grid-count></span>
+        <span class="grid-zone__spacer"></span>
+        <button type="button" class="btn btn--sm" data-grid-exit>退出同屏</button>
+      </div>
+      <div class="grid-zone__picker" data-grid-picker></div>
+      <div class="grid-zone__cells" data-grid-cells></div>
+    </section>
 
     <!-- detail-popovers -->
     <!-- 添加会话：悬浮卡 -->

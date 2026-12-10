@@ -1,13 +1,20 @@
 import type { GrantManager } from '../../core/session/grant-manager.js';
+import type { AnnouncementSource } from '../../ports/announcements.js';
+import type { DiagnosticsStore } from '../../ports/diagnostics-store.js';
 import type { GrantRecord } from '../../ports/grant-service.js';
+import type { GridPreference } from '../../ports/grid-preference.js';
 import type { HostTransport, SessionProbe } from '../../ports/host-transport.js';
 import type { SessionRegistry, SessionStore, StoredSession } from '../../ports/session-store.js';
 import type { ThemePreference } from '../../ports/theme-preference.js';
 import { all, bindPopovers, bindTabs, define, find } from '../shared/dom.js';
+import { I18n, tr } from '../shared/i18n.js';
+import { bindLanguageMenu, renderLanguageMenu } from '../shared/language-menu.js';
 import symbols from '../shared/symbols.html?raw';
 import { bindTheme } from '../shared/theme.js';
-import { renderDashboard, type Filter } from './portal-dashboard.js';
+import { PortalAnnouncements } from './portal-announcements.js';
+import { renderDashboard, sessionState, type Filter } from './portal-dashboard.js';
 import { PortalDetail } from './portal-detail.js';
+import { PortalGrid } from './portal-grid.js';
 import { bindRegistration } from './portal-registration.js';
 import shell from './portal.html?raw';
 import detail from './session-detail.html?raw';
@@ -19,6 +26,10 @@ export interface PortalDeps {
   host: HostTransport;
   grants: GrantManager;
   theme: ThemePreference;
+  i18n: I18n;
+  announcements: AnnouncementSource;
+  diagnostics: DiagnosticsStore;
+  grid: GridPreference;
   copy(text: string): Promise<void>;
 }
 
@@ -27,6 +38,8 @@ const PROBE_INTERVAL = 30_000;
 export class PortalApp extends HTMLElement {
   private deps!: PortalDeps;
   private detail!: PortalDetail;
+  private announcements!: PortalAnnouncements;
+  private grid!: PortalGrid;
   private sessions: StoredSession[] = [];
   private readonly soonestGrant = new Map<string, GrantRecord>();
   private readonly probes = new Map<string, SessionProbe>();
@@ -46,13 +59,34 @@ export class PortalApp extends HTMLElement {
       shell
         .replace('<!-- session-detail -->', detail)
         .replace('<!-- detail-popovers -->', detailPopovers);
-    this.detail = new PortalDetail(this, deps.host, deps.grants, (id, records) => {
-      this.updateGrantSummary(id, records);
-      this.renderList();
-    });
+    this.detail = new PortalDetail(
+      this,
+      deps.host,
+      deps.grants,
+      (id, records) => {
+        this.updateGrantSummary(id, records);
+        this.renderList();
+      },
+      deps.diagnostics,
+    );
+    this.announcements = new PortalAnnouncements(this, deps.announcements);
+    this.grid = new PortalGrid(
+      this,
+      deps.grid,
+      (session) => this.viewerUrl(session),
+      () => this.render(),
+    );
     bindTabs(this);
     bindPopovers(this, 'center');
     bindTheme(this, deps.theme);
+    bindLanguageMenu(find(this, '[data-lang-menu]'), deps.i18n, () => {
+      find(this, '#langPop').hidePopover();
+    });
+    deps.i18n.onChange(() => {
+      renderLanguageMenu(find(this, '[data-lang-menu]'), deps.i18n);
+      this.announcements.refresh();
+      this.render();
+    });
     this.bind();
     bindRegistration(
       this,
@@ -62,6 +96,7 @@ export class PortalApp extends HTMLElement {
     );
     this.render();
     void this.load();
+    void this.announcements.load();
     this.probeTimer = window.setInterval(() => {
       if (!document.hidden) void this.probeAll();
     }, PROBE_INTERVAL);
@@ -82,11 +117,12 @@ export class PortalApp extends HTMLElement {
       this.sessions = await this.deps.store.list();
       this.selectedId = this.sessions[0]?.id ?? null;
     } catch {
-      this.message('读取会话失败，请检查浏览器存储。');
+      this.message(tr('读取会话失败，请检查浏览器存储。'));
     } finally {
       this.loading = false;
       this.render();
     }
+    this.grid.restore(this.sessions);
     await this.probeAll();
   }
 
@@ -151,8 +187,8 @@ export class PortalApp extends HTMLElement {
     find(this, '[data-copy-viewer]').addEventListener('click', () => {
       if (this.selected)
         void this.deps.copy(this.viewerUrl(this.selected)).then(
-          () => this.message('本设备观看链接已复制。跨设备可签发临时授权。'),
-          () => this.message('复制失败，请检查浏览器的剪贴板权限。'),
+          () => this.message(tr('本设备观看链接已复制。跨设备可签发临时授权。')),
+          () => this.message(tr('复制失败，请检查浏览器的剪贴板权限。')),
         );
     });
     find(this, '[data-remove]').addEventListener('click', () => void this.removeSession());
@@ -235,7 +271,7 @@ export class PortalApp extends HTMLElement {
       this.setDrawer(false);
       this.render();
     } catch {
-      this.message('移除失败。请检查连接，确认授权已吊销后再重试。');
+      this.message(tr('移除失败。请检查连接，确认授权已吊销后再重试。'));
     } finally {
       this.removing = false;
     }
@@ -293,6 +329,26 @@ export class PortalApp extends HTMLElement {
     this.renderList();
     const selected = this.selected;
     this.detail.setSession(selected ?? null, selected ? this.probes.get(selected.id) : undefined);
+    this.renderOnlineBadge();
+    this.grid?.sync(this.sessions, this.probes);
+    this.deps.i18n.applyTo(this);
+  }
+
+  /** The header's device-online badge: reachable (plus busy, which
+   *  is online but occupied) over total, straight from probe truth. */
+  private renderOnlineBadge(): void {
+    let online = 0;
+    for (const session of this.sessions) {
+      const tone = sessionState(this.probes.get(session.id), !!session.engineUrl).tone;
+      if (tone === 'ok' || tone === 'warn') online += 1;
+    }
+    find(this, '[data-online-text]').textContent = tr('在线 {online}/{total}', {
+      online,
+      total: this.sessions.length,
+    });
+    find(this, '[data-online-dot]').className = `dot dot--${
+      !this.sessions.length ? 'off' : online === this.sessions.length ? 'ok' : online ? 'warn' : 'bad'
+    }`;
   }
 
   private message(text: string): void {

@@ -1,13 +1,17 @@
 import type { GrantRecord, GrantScope, GrantTtl } from '../../ports/grant-service.js';
 import type { HostTransport, SessionProbe } from '../../ports/host-transport.js';
 import type { StoredSession } from '../../ports/session-store.js';
+import type { DiagnosticsStore } from '../../ports/diagnostics-store.js';
 import type { GrantManager } from '../../core/session/grant-manager.js';
 import { TransportError } from '../../ports/errors.js';
 import { all, esc, find, icon } from '../shared/dom.js';
 import { countdownText, relativeTime } from '../shared/format.js';
+import { tr } from '../shared/i18n.js';
 import { probeMessage, resolution, sessionState } from './portal-dashboard.js';
+import { PortalLinkCheck } from './portal-link-check.js';
 
 export class PortalDetail {
+  private readonly linkCheck: PortalLinkCheck;
   private session: StoredSession | null = null;
   private snapshot: { url: string; takenAt: number } | null = null;
   private snapshotRequest = 0;
@@ -24,7 +28,9 @@ export class PortalDetail {
     private readonly host: HostTransport,
     private readonly grants: GrantManager,
     private readonly onRecords: (sessionId: string, records: GrantRecord[]) => void,
+    diagnostics: DiagnosticsStore,
   ) {
+    this.linkCheck = new PortalLinkCheck(root, host, diagnostics);
     for (const button of all(root, '[data-scope]')) {
       button.addEventListener('click', () => {
         this.scope = button.dataset.scope as GrantScope;
@@ -52,6 +58,7 @@ export class PortalDetail {
   setSession(session: StoredSession | null, probe?: SessionProbe): void {
     const changed = session?.id !== this.session?.id;
     this.session = session;
+    if (changed) this.linkCheck.setSession(session);
     find(this.root, '.session-detail').hidden = !session;
     find(this.root, '[data-detail-empty]').hidden = !!session;
     if (changed) {
@@ -74,14 +81,14 @@ export class PortalDetail {
     this.field('dot').className = `dot dot--${tone}`;
     this.field('addr').textContent = session.engineUrl || location.origin;
     this.field('ctrl-chip').hidden = true;
-    this.field('ctrl2').textContent = '引擎未提供';
+    this.field('ctrl2').textContent = tr('引擎未提供');
     this.field('reason').textContent = session.engineUrl
-      ? '异源连接 · 临时授权需同源部署'
+      ? tr('异源连接 · 临时授权需同源部署')
       : probe?.reachable
-        ? '进入后先观看，随后可主动接管'
+        ? tr('进入后先观看，随后可主动接管')
         : probe
           ? probeMessage(probe.reason)
-          : '正在探测';
+          : tr('正在探测');
     this.field('res').textContent = resolution(probe);
     this.field('fps').textContent = '—';
     this.field('lat').textContent = String(probe?.latencyMs ?? '—');
@@ -142,7 +149,7 @@ export class PortalDetail {
       : '';
     this.field('snap').setAttribute(
       'aria-label',
-      snapshot ? `最近画面 · ${relativeTime(snapshot.takenAt)}` : '暂无最近画面',
+      snapshot ? tr('最近画面 · {t}', { t: relativeTime(snapshot.takenAt) }) : tr('暂无最近画面'),
     );
   }
 
@@ -174,7 +181,7 @@ export class PortalDetail {
       this.onRecords(session.id, records);
       this.renderGrants();
     } catch {
-      if (request === this.grantRequest) this.feedback('读取授权列表失败，请重新打开会话详情。');
+      if (request === this.grantRequest) this.feedback(tr('读取授权列表失败，请重新打开会话详情。'));
     }
   }
 
@@ -189,8 +196,8 @@ export class PortalDetail {
     const empty = find(this.root, '[data-grants-empty]');
     empty.hidden = this.records.length > 0;
     empty.textContent = this.session?.engineUrl
-      ? '异源连接 · 无法探测时仍可尝试观看，临时授权需同源部署'
-      : '暂无生效授权';
+      ? tr('异源连接 · 无法探测时仍可尝试观看，临时授权需同源部署')
+      : tr('暂无生效授权');
     const list = find(this.root, '.grant-list');
     list.innerHTML = this.records
       .map((grant) => {
@@ -200,8 +207,8 @@ export class PortalDetail {
         const id = esc(grant.id);
         return `<li class="grant">
         <span class="ring${expiresSoon ? '' : ' ring--ok'}" style="--p:${Math.min(100, Math.round(left))}" aria-hidden="true"></span>
-        <span class="grant__scope">${icon(control ? 'hand' : 'eye')}${control ? '可控制' : '仅观看'}</span>
-        <span class="grant__left num${expiresSoon ? ' is-expiring' : ''}">剩 ${countdownText(grant.expiresAt, now)}</span>
+        <span class="grant__scope">${icon(control ? 'hand' : 'eye')}${tr(control ? '可控制' : '仅观看')}</span>
+        <span class="grant__left num${expiresSoon ? ' is-expiring' : ''}">${tr('剩 {t}', { t: countdownText(grant.expiresAt, now) })}</span>
         ${this.grants.canCopy(grant) ? `<button type="button" class="ibtn ibtn--xs" data-copy-grant="${id}" data-tip="复制链接" aria-label="复制链接">${icon('link')}</button>` : ''}
         <button type="button" class="ibtn ibtn--xs ibtn--danger" data-revoke="${id}" data-tip="吊销" aria-label="吊销"${this.busy ? ' disabled' : ''}>${icon('x')}</button>
       </li>`;
@@ -221,18 +228,18 @@ export class PortalDetail {
     if (!session || this.busy) return;
     this.busy = true;
     this.renderOptions();
-    this.feedback('正在签发…');
+    this.feedback(tr('正在签发…'));
     try {
       const { copied } = await this.grants.issueAndCopy(session, this.scope, this.ttl);
       if (this.session?.id !== session.id) return;
       find(this.root, '#t-active').click();
-      this.feedback(copied ? '授权已签发，链接已复制。' : '授权已签发，请在列表中点复制链接。');
+      this.feedback(copied ? tr('授权已签发，链接已复制。') : tr('授权已签发，请在列表中点复制链接。'));
     } catch (error) {
       if (this.session?.id === session.id) {
         this.feedback(
           error instanceof TransportError && error.kind === 'storage'
-            ? '保存授权失败，请检查浏览器存储。'
-            : '签发失败，请检查引擎连接和会话权限。',
+            ? tr('保存授权失败，请检查浏览器存储。')
+            : tr('签发失败，请检查引擎连接和会话权限。'),
         );
       }
     } finally {
@@ -245,10 +252,10 @@ export class PortalDetail {
   private async copy(record: GrantRecord): Promise<void> {
     try {
       await this.grants.copyLink(record);
-      if (this.session?.id === record.sessionId) this.feedback('授权链接已复制。');
+      if (this.session?.id === record.sessionId) this.feedback(tr('授权链接已复制。'));
     } catch {
       if (this.session?.id === record.sessionId)
-        this.feedback('复制失败，请检查浏览器的剪贴板权限。');
+        this.feedback(tr('复制失败，请检查浏览器的剪贴板权限。'));
     }
   }
 
@@ -260,9 +267,9 @@ export class PortalDetail {
     this.renderGrants();
     try {
       await this.grants.revoke(session, record);
-      if (this.session?.id === session.id) this.feedback('授权已吊销。');
+      if (this.session?.id === session.id) this.feedback(tr('授权已吊销。'));
     } catch {
-      if (this.session?.id === session.id) this.feedback('吊销失败，请检查连接后重试。');
+      if (this.session?.id === session.id) this.feedback(tr('吊销失败，请检查连接后重试。'));
     } finally {
       this.busy = false;
       this.renderOptions();
