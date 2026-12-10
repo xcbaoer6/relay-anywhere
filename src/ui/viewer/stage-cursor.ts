@@ -7,7 +7,10 @@
 // completely blind. The overlay therefore renders whenever the last
 // placement came from a virtual source (touch, direction pad) and input is
 // enabled; for real-pointer placements it stays hidden and the CSS
-// cursor remains the single rendering (no double cursor).
+// cursor remains the single rendering (no double cursor). A remote
+// placement (agent or another controller, reported by the engine)
+// renders regardless of input being enabled — watching someone else
+// work is exactly when the pointer must be visible.
 import type { CursorMessage } from '../../core/protocol/nsl1.js';
 import type { PointerOrigin } from '../../core/input/pointer-position.js';
 
@@ -106,7 +109,9 @@ export class StageCursor {
   private layout(): void {
     const shape = this.shape ?? (this.fallback ??= this.buildFallback());
     const { canvas } = this;
-    if (!this.enabled || this.origin !== 'virtual' || canvas.width === 0 || canvas.clientWidth === 0) {
+    const visible =
+      this.origin === 'remote' || (this.enabled && this.origin === 'virtual');
+    if (!visible || canvas.width === 0 || canvas.clientWidth === 0) {
       this.element.style.display = 'none';
       return;
     }

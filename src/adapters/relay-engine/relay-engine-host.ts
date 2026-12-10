@@ -1,9 +1,10 @@
 // Host adapter for the self-built engine (engine/ in this repo).
 // It speaks the same NSL1 baseline as the upstream engine — that
 // whole surface is inherited from ScreenRelayHost — and adds the
-// extension surface only this engine has: codec negotiation on the
-// stream, the /files channel, clipboard images, the /audio channel
-// and runtime capture retargeting (/windows + /capture/target).
+// extension surface only this engine has: codec negotiation and
+// remote pointer positions on the stream, keyframe requests, the
+// /files channel, clipboard images, the /audio channel and runtime
+// capture retargeting (/windows + /capture/target).
 //
 // Which adapter a session gets is decided by the engine's own
 // /capabilities answer (probe().engine === 'relay-engine'); the
@@ -89,14 +90,21 @@ export class RelayEngineHost extends ScreenRelayHost {
     }
   }
 
-  /** Codec negotiation: when the engine is streaming HEVC and this
-   *  browser cannot decode it, ask for the H.264 fallback on the
-   *  stream URL; in every other case leave the stream untouched. */
-  protected override async streamQuery(session: SessionRef): Promise<string | undefined> {
+  /** Stream URL negotiation. cursor=1 opts this stream into remote
+   *  pointer-position messages (the engine withholds them from
+   *  viewers that do not ask, so older viewers never see a message
+   *  type they cannot parse). Codec: when the engine is streaming
+   *  HEVC and this browser cannot decode it, also ask for the H.264
+   *  fallback. */
+  protected override async streamQuery(session: SessionRef): Promise<string> {
     const probe = await this.probe(session);
-    if (!probe.reachable || !probe.codec) return undefined;
+    if (!probe.reachable || !probe.codec) return 'cursor=1';
     const codec = chooseNegotiatedCodec(probe.codec, probe.codecs, await browserCanDecodeHevc());
-    return codec ? `codec=${codec}` : undefined;
+    return codec ? `cursor=1&codec=${codec}` : 'cursor=1';
+  }
+
+  protected override keyframeRequestsEnabled(): boolean {
+    return true;
   }
 
   override async writeClipboard(session: SessionRef, text: string): Promise<void> {

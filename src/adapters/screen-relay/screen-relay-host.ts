@@ -46,6 +46,13 @@ export class ScreenRelayHost implements HostTransport, GrantService, FileTransfe
     return Promise.resolve(undefined);
   }
 
+  /** Whether this engine understands keyframe requests (NSL1 type 8).
+   *  The upstream protocol has no such message, so requests are
+   *  dropped here rather than sent into the unknown. */
+  protected keyframeRequestsEnabled(): boolean {
+    return false;
+  }
+
   async probe(session: SessionRef): Promise<SessionProbe> {
     const started = performance.now();
     try {
@@ -96,6 +103,9 @@ export class ScreenRelayHost implements HostTransport, GrantService, FileTransfe
     return {
       sendAck(generation: number, sequence: number, waitMicros: number) {
         inner?.sendAck(generation, sequence, waitMicros);
+      },
+      sendKeyframeRequest: () => {
+        if (this.keyframeRequestsEnabled()) inner?.sendKeyframeRequest();
       },
       sendInputBatch(batch: Uint8Array) {
         if (!inner) throw new TransportError('network', 'Stream is not open yet');

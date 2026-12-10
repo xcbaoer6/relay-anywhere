@@ -9,9 +9,19 @@ interface PendingFrame {
   done: boolean;
 }
 
+/** Shortest gap between keyframe requests. A request can be lost
+ *  (stream still opening, socket hiccup), so dropped frames re-ask —
+ *  but at most this often, never per frame. */
+const KEYFRAME_REQUEST_INTERVAL_MS = 1000;
+
 export class FramePipeline {
   private generation = 0;
   private configured = false;
+  /** Decode queue overflowed: delta frames are dropped until the
+   *  requested keyframe lands. The decoder itself is left alone —
+   *  queued frames keep presenting, unlike a full state discard. */
+  private awaitingKeyframe = false;
+  private lastKeyframeRequestAt = Number.NEGATIVE_INFINITY;
   private width = 0;
   private height = 0;
   private timestamp = 0;
@@ -34,6 +44,7 @@ export class FramePipeline {
       waitMicros: number,
     ) => void,
     private readonly onPresent: () => void,
+    private readonly onKeyframeNeeded: () => void,
   ) {
     decoder.setListeners(
       (timestamp, presented) => {
@@ -42,7 +53,12 @@ export class FramePipeline {
           this.onPresent();
         }
       },
-      () => this.discardDecoderState(),
+      () => {
+        // A real decode error poisons the reference chain: discard
+        // everything and start over from a fresh keyframe.
+        this.discardDecoderState();
+        this.requestKeyframe();
+      },
     );
   }
 
@@ -70,8 +86,11 @@ export class FramePipeline {
       receivedAt: performance.now(),
       done: false,
     });
-    if (!this.configured && !frame.keyframe) {
+    if (!frame.keyframe && (this.awaitingKeyframe || !this.configured)) {
+      // Dropped frames still settle, so their acks go out in order
+      // with an honest wait instead of breaking the ack chain.
       this.settle(timestamp);
+      this.requestKeyframe();
       return;
     }
     try {
@@ -83,9 +102,25 @@ export class FramePipeline {
         this.stats.codecString = detected.codec;
         this.configured = true;
       }
-      if (!this.decoder.decode(frame.data, frame.keyframe, timestamp)) this.discardDecoderState();
+      if (this.decoder.decode(frame.data, frame.keyframe, timestamp)) {
+        if (frame.keyframe) this.awaitingKeyframe = false;
+      } else if (frame.keyframe && this.awaitingKeyframe) {
+        // The keyframe we asked for still could not enter the queue:
+        // by now it should have drained, so the decoder is stuck or
+        // dead rather than busy. Discard and reconfigure from the
+        // next keyframe.
+        this.discardDecoderState();
+        this.requestKeyframe();
+      } else {
+        // Queue full. Keep the decoder and its queued frames; drop
+        // deltas until a fresh keyframe re-anchors the chain.
+        this.awaitingKeyframe = true;
+        this.settle(timestamp);
+        this.requestKeyframe();
+      }
     } catch {
       this.discardDecoderState();
+      this.requestKeyframe();
     }
   }
 
@@ -97,6 +132,8 @@ export class FramePipeline {
     this.pending.clear();
     this.generation = 0;
     this.configured = false;
+    this.awaitingKeyframe = false;
+    this.lastKeyframeRequestAt = Number.NEGATIVE_INFINITY;
     this.decoder.reset();
   }
 
@@ -111,9 +148,17 @@ export class FramePipeline {
 
   private discardDecoderState(): void {
     this.configured = false;
+    this.awaitingKeyframe = false;
     this.decoder.reset();
     for (const frame of this.pending.values()) frame.done = true;
     this.flushAcks();
+  }
+
+  private requestKeyframe(): void {
+    const now = performance.now();
+    if (now - this.lastKeyframeRequestAt < KEYFRAME_REQUEST_INTERVAL_MS) return;
+    this.lastKeyframeRequestAt = now;
+    this.onKeyframeNeeded();
   }
 
   private settle(timestamp: number): boolean {

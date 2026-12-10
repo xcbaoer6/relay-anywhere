@@ -1,5 +1,5 @@
 import { FramePipeline } from '../frames/frame-pipeline.js';
-import type { CursorMessage } from '../protocol/nsl1.js';
+import type { CursorMessage, CursorPositionMessage } from '../protocol/nsl1.js';
 import type { FrameDecoder } from '../../ports/frame-decoder.js';
 import type { HostTransport, SessionRef, StreamHandle } from '../../ports/host-transport.js';
 import { backoffDelayMs } from './reconnect.js';
@@ -15,6 +15,9 @@ interface ViewerSessionEvents {
   releaseInput(): void;
   resetInput(): void;
   cursor(cursor: CursorMessage | null): void;
+  /** Remote pointer position, or null when the stream goes away and
+   *  any drawn overlay must come down with it. */
+  cursorPosition(position: CursorPositionMessage | null): void;
   clipboard(): void;
 }
 
@@ -42,6 +45,9 @@ export class ViewerSession {
         clearTimeout(this.videoDeadline);
         this.videoDeadline = undefined;
         if (this.state.status === 'connecting') this.dispatch({ type: 'ready' });
+      },
+      () => {
+        this.activeStream?.sendKeyframeRequest();
       },
     );
   }
@@ -105,6 +111,9 @@ export class ViewerSession {
       onCursor: (cursor) => {
         if (this.activeStream === stream) this.pipeline.handleCursor(cursor, this.events.cursor);
       },
+      onCursorPosition: (position) => {
+        if (this.activeStream === stream) this.events.cursorPosition(position);
+      },
       onClipboardNotice: () => {
         if (this.activeStream === stream) this.events.clipboard();
       },
@@ -132,5 +141,6 @@ export class ViewerSession {
     stream?.close();
     this.pipeline.reset();
     this.events.cursor(null);
+    this.events.cursorPosition(null);
   }
 }

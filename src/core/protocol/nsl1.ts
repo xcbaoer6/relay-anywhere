@@ -17,6 +17,11 @@ export const MessageType = {
   InputResponse: 5,
   Cursor: 6,
   Clipboard: 7,
+  /** Client -> server: ask the engine for a fresh keyframe. Empty payload. */
+  KeyframeRequest: 8,
+  /** Server -> client: remote pointer position, 4-byte payload. Only
+   *  sent to streams that opted in with cursor=1 on the stream URL. */
+  CursorPosition: 9,
 } as const;
 export type MessageType = (typeof MessageType)[keyof typeof MessageType];
 
@@ -40,7 +45,7 @@ export function encodeHeader(
   sequence: number,
   payloadLength: number,
 ): Uint8Array<ArrayBuffer> {
-  checkInt(type, 1, 7, 'message type');
+  checkInt(type, 1, 9, 'message type');
   checkInt(generation, 1, 4294967295, 'generation');
   checkInt(sequence, 0, 4294967295, 'sequence');
   checkInt(payloadLength, 0, MAX_PAYLOAD, 'payload length');
@@ -83,6 +88,11 @@ export function encodeAck(
   return encodeMessage(MessageType.Ack, generation, sequence, payload);
 }
 
+/** Ask the engine for a fresh keyframe on this stream (empty payload). */
+export function encodeKeyframeRequest(generation: number): Uint8Array<ArrayBuffer> {
+  return encodeHeader(MessageType.KeyframeRequest, generation, 0, 0);
+}
+
 export interface FrameMessage {
   type: 'frame';
   generation: number;
@@ -121,12 +131,20 @@ export interface ClipboardNoticeMessage {
   type: 'clipboard';
   generation: number;
 }
+export interface CursorPositionMessage {
+  type: 'cursorPosition';
+  generation: number;
+  /** Normalized pointer position, 0..1 across the frame. */
+  x: number;
+  y: number;
+}
 export type ServerMessage =
   | FrameMessage
   | CursorMessage
   | ControlReadyMessage
   | InputResponseMessage
-  | ClipboardNoticeMessage;
+  | ClipboardNoticeMessage
+  | CursorPositionMessage;
 
 /** Validate and decode one server->client message. Throws CodecError on anything malformed. */
 export function parseMessage(input: Uint8Array<ArrayBuffer>): ServerMessage {
@@ -144,7 +162,7 @@ export function parseMessage(input: Uint8Array<ArrayBuffer>): ServerMessage {
     view.getUint32(0) !== MAGIC ||
     view.getUint8(4) !== VERSION ||
     type < 1 ||
-    type > 7 ||
+    type > 9 ||
     flags > (type === MessageType.Frame ? 1 : 0) ||
     generation === 0 ||
     size !== data.byteLength - HEADER_SIZE
@@ -211,6 +229,15 @@ export function parseMessage(input: Uint8Array<ArrayBuffer>): ServerMessage {
     case MessageType.Clipboard: {
       if (size !== 0 || sequence !== 0) throw new CodecError('Invalid clipboard notice');
       return { type: 'clipboard', generation };
+    }
+    case MessageType.CursorPosition: {
+      if (size !== 4 || sequence !== 0) throw new CodecError('Invalid cursor position');
+      return {
+        type: 'cursorPosition',
+        generation,
+        x: payload.getUint16(0) / 65535,
+        y: payload.getUint16(2) / 65535,
+      };
     }
     default:
       throw new CodecError(`Client-bound message type ${type}`);

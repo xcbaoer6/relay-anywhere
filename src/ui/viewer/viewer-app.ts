@@ -78,6 +78,10 @@ export class ViewerApp extends HTMLElement {
   /** Shared pointer position: stage gestures and the touch pads both write
    * here (core state); the stage overlay renders it from here. */
   private pointer = new PointerPosition();
+  /** Whether the stage overlay currently shows the remote pointer;
+   *  stream teardown only takes the overlay down when it does, so a
+   *  parked local virtual cursor survives a reconnect. */
+  private remotePointerShown = false;
   private viewer!: HTMLElement;
   private idleTimer = 0;
   private metricsTimer = 0;
@@ -210,6 +214,19 @@ export class ViewerApp extends HTMLElement {
       cursor: (cursor) => {
         if (cursor) this.stage.setCursor(cursor);
         else this.stage.clearCursor();
+      },
+      cursorPosition: (position) => {
+        // Drawn straight on the stage, never written into the shared
+        // local pointer: someone else steering must not move where
+        // this viewer's own next click lands. A local placement
+        // re-renders with its own origin and takes the overlay back.
+        if (position) {
+          this.remotePointerShown = true;
+          this.stage.renderPointer(position.x, position.y, 'remote');
+        } else if (this.remotePointerShown) {
+          this.remotePointerShown = false;
+          this.stage.renderPointer(0, 0, 'real');
+        }
       },
       clipboard: () => this.controls.clipboardChanged(),
     });
@@ -420,6 +437,7 @@ export class ViewerApp extends HTMLElement {
   /** Push the shared pointer position to the stage's cursor overlay. */
   private syncCursor(): void {
     const { x, y } = this.pointer.position;
+    this.remotePointerShown = false;
     this.stage.renderPointer(x, y, this.pointer.origin);
   }
 

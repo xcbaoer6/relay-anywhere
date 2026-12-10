@@ -5,9 +5,12 @@
 // draws its own cursor for those. Touch taps and the touch pads report
 // placements with no physical pointer behind them (origin 'virtual') —
 // the UI must draw an on-screen cursor for those, or the user is
-// steering blind. Pure logic: no DOM, no transport.
+// steering blind. A placement reported by the engine (origin
+// 'remote') is someone else steering — an agent or another
+// controller — and the UI draws it for watchers too. Pure logic:
+// no DOM, no transport.
 
-export type PointerOrigin = 'real' | 'virtual';
+export type PointerOrigin = 'real' | 'virtual' | 'remote';
 
 export interface PointerPoint {
   x: number;

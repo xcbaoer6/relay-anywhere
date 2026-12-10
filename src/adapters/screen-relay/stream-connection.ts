@@ -1,6 +1,7 @@
 import {
   parseMessage,
   encodeAck,
+  encodeKeyframeRequest,
   encodeMessage,
   MessageType,
   CodecError,
@@ -91,6 +92,9 @@ export function openStreamConnection(
       case 'cursor':
         events.onCursor(message);
         break;
+      case 'cursorPosition':
+        events.onCursorPosition(message);
+        break;
       case 'clipboard':
         events.onClipboardNotice();
         break;
@@ -110,6 +114,13 @@ export function openStreamConnection(
   return {
     sendAck(gen, seq, waitMicros) {
       if (socket.readyState === WebSocket.OPEN) socket.send(encodeAck(gen, seq, waitMicros));
+    },
+    sendKeyframeRequest() {
+      // No frame yet means no generation to ask against; the engine
+      // sends a keyframe on join anyway.
+      if (socket.readyState === WebSocket.OPEN && generation !== 0) {
+        socket.send(encodeKeyframeRequest(generation));
+      }
     },
     sendInputBatch(batch) {
       if (socket.readyState !== WebSocket.OPEN || !ready) {
