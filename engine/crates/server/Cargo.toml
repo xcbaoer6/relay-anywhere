@@ -1,0 +1,29 @@
+[package]
+name = "relay-engine-server"
+version = "1.0.0"
+edition.workspace = true
+license.workspace = true
+description = "relay-engine daemon: serves the NSL1 host surface (HTTP capabilities + WebSocket stream/control/audio)"
+
+[[bin]]
+name = "relay-engine"
+path = "src/main.rs"
+
+[dependencies]
+relay-engine-protocol = { path = "../protocol" }
+relay-engine-ports = { path = "../ports" }
+relay-engine-capture-x11 = { path = "../capture-x11" }
+relay-engine-encode-ffmpeg = { path = "../encode-ffmpeg" }
+relay-engine-input-linux = { path = "../input-linux" }
+relay-engine-clipboard-x11 = { path = "../clipboard-x11" }
+relay-engine-files-fs = { path = "../files-fs" }
+relay-engine-audio-pulse = { path = "../audio-pulse" }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time", "macros"] }
+tokio-tungstenite = "0.28"
+futures-util = "0.3"
+serde_json = "1"
+sha2 = "0.10"
+sha1 = "0.10"
+base64 = "0.22"
+png = "0.17"
+rand = "0.9"

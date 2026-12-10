@@ -23,13 +23,17 @@ export function openStreamConnection(
   token: string,
   mode: StreamMode,
   events: StreamEvents,
+  /** Extra query parameters appended verbatim (e.g. a negotiated
+   *  codec). Engines that do not know a parameter ignore it. */
+  extraQuery?: string,
 ): StreamHandle {
-  const path =
+  const base =
     mode === 'view'
       ? '/stream?view=1'
       : session.scope === 'full'
         ? '/stream?take=1&clipboard=1'
         : '/stream?take=1';
+  const path = extraQuery ? `${base}&${extraQuery}` : base;
   const socket = new WebSocket(wsBase(session.engineUrl) + path, ['nsl1', `bearer.${token}`]);
   socket.binaryType = 'arraybuffer';
   let generation = 0;

@@ -1,0 +1,8 @@
+[package]
+name = "relay-engine-protocol"
+version = "1.0.0"
+edition.workspace = true
+license.workspace = true
+description = "NSL1 wire codec and input record layout for the relay engine (pure logic, no I/O)"
+
+[dependencies]

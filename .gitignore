@@ -11,3 +11,5 @@
 debug/*
 node_modules/
 dist/
+
+target/

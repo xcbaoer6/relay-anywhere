@@ -27,6 +27,7 @@ import { ViewerFiles } from './viewer-files.js';
 import { ViewerInputController } from './viewer-input.js';
 import { ViewerKeyLayer } from './key-layer.js';
 import { ViewerMascot } from './viewer-mascot.js';
+import { ViewerRelay } from './viewer-relay.js';
 import { ViewerStage } from './viewer-stage.js';
 import { TopbarBall } from './topbar-ball.js';
 import shell from './viewer.html?raw';
@@ -54,6 +55,7 @@ export interface ViewerDeps {
 
 export class ViewerApp extends HTMLElement {
   private session: ViewerSession | null = null;
+  private relay: ViewerRelay | null = null;
   private enhance: ViewerEnhance | null = null;
   private i18n: I18n | null = null;
   private input!: ViewerInputController;
@@ -102,6 +104,7 @@ export class ViewerApp extends HTMLElement {
     });
     this.controls = new ViewerControls(this, deps.session, deps.host, this.input, deps.keys);
     this.controls.update(false);
+    this.relay = new ViewerRelay(this, deps.session, deps.host);
     new ViewerFiles(this, this.stageEl, deps.session, deps.host, deps.fileTransfer, () =>
       this.session?.snapshot.status === 'controlling',
     );
@@ -236,6 +239,7 @@ export class ViewerApp extends HTMLElement {
 
   disconnectedCallback(): void {
     this.releaseInput();
+    this.relay?.dispose();
     this.enhance?.dispose();
     this.session?.dispose();
     this.lifecycle.abort();
@@ -471,6 +475,7 @@ export class ViewerApp extends HTMLElement {
     this.controls.update(this.stage.canInput);
     if (frame === 'ended' || frame === 'closed' || frame === 'failed') {
       this.controls.clearSensitiveState();
+      this.relay?.dispose();
       this.keyLayer.closeCard();
     }
     const loading = find(this, '.dots');

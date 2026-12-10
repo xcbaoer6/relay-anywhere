@@ -1,0 +1,32 @@
+# relay-engine: the relay-anywhere controlled-host engine component.
+#
+# An independent engine implementation behind the same host surface the
+# portal already speaks (NSL1 stream/control channels plus the HTTP
+# capability endpoints). It exists so a host can run this engine instead
+# of the upstream one, selected purely by which engine address a session
+# points at; nothing in the portal changes.
+#
+# Layout follows the repository layering rule: protocol is pure logic,
+# ports declares the capability interfaces, one adapter crate implements
+# each backend, and the server crate is the composition root.
+
+[workspace]
+resolver = "2"
+members = [
+    "crates/protocol",
+    "crates/ports",
+    "crates/capture-x11",
+    "crates/encode-ffmpeg",
+    "crates/input-linux",
+    "crates/clipboard-x11",
+    "crates/files-fs",
+    "crates/audio-pulse",
+    "crates/server",
+]
+
+[workspace.package]
+edition = "2021"
+license = "AGPL-3.0-or-later"
+
+[profile.release]
+opt-level = 3

@@ -1,0 +1,19 @@
+/* Self-built engine extensions: the remote-audio popover and the
+   window-selection entries in the "more" menu. */
+#audioPop input[type='range'] {
+  width: 110px;
+  accent-color: var(--accent);
+}
+#audioPop .btn {
+  margin-top: 4px;
+}
+.menu__item[aria-checked='true'] {
+  background: var(--surface-hover);
+  color: var(--accent);
+}
+[data-windows-menu] .menu__item {
+  height: auto;
+  min-height: 34px;
+  white-space: normal;
+  text-align: left;
+}

@@ -291,6 +291,24 @@ const dictionary: Dictionary = {
   '编码': 'Codec',
   '此浏览器支持 HEVC 解码': 'Dieser Browser kann HEVC dekodieren',
   '此浏览器不支持 HEVC 解码': 'Dieser Browser kann HEVC nicht dekodieren',
+  // New: engine extensions (audio / windows)
+  '远程声音': 'Remote-Audio',
+  '未启用': 'Nicht aktiviert',
+  '音量': 'Lautstärke',
+  '启用声音': 'Audio aktivieren',
+  '远端音频未启用': 'Remote-Audio ist nicht aktiviert',
+  '静音': 'Stumm',
+  '已启用': 'Aktiviert',
+  '已静音': 'Stummgeschaltet',
+  '声音不可用': 'Audio nicht verfügbar',
+  '窗口': 'Fenster',
+  '全屏显示': 'Vollbild',
+  '当前': 'Aktuell',
+  '未命名窗口': 'Unbenanntes Fenster',
+  '正在加载窗口': 'Fenster werden geladen',
+  '没有可选择的窗口': 'Keine Fenster zur Auswahl',
+  '窗口列表加载失败': 'Fensterliste konnte nicht geladen werden',
+  '切换失败，请检查连接。': 'Wechsel fehlgeschlagen, bitte Verbindung prüfen.',
 };
 
 export default dictionary;

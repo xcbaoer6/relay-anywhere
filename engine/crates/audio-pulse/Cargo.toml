@@ -1,0 +1,10 @@
+[package]
+name = "relay-engine-audio-pulse"
+version = "1.0.0"
+edition.workspace = true
+license.workspace = true
+description = "PulseAudio capture adapter: system output monitor or per-application stream, decoded to PCM via ffmpeg"
+
+[dependencies]
+relay-engine-ports = { path = "../ports" }
+relay-engine-protocol = { path = "../protocol" }

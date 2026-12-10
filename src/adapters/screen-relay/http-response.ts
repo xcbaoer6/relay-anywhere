@@ -27,19 +27,52 @@ function positiveInteger(value: unknown, max: number): value is number {
 function hostPlatform(backend: unknown, wayland: unknown): HostPlatform {
   if (backend === 'macos') return 'macos';
   if (backend === 'windows') return 'windows';
-  if (backend === 'x11' || backend === 'wayland' || wayland === true) return 'linux';
+  if (
+    backend === 'wayland' ||
+    wayland === true ||
+    (typeof backend === 'string' && backend.startsWith('x11'))
+  ) {
+    return 'linux';
+  }
   return 'unknown';
 }
 
-export async function readCapabilities(
-  response: Response,
-): Promise<{ width: number; height: number; platform: HostPlatform }> {
+function optionalString(value: unknown): string | undefined {
+  return typeof value === 'string' && value ? value : undefined;
+}
+
+function optionalStringList(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const list = value.filter((entry): entry is string => typeof entry === 'string');
+  return list.length ? list : undefined;
+}
+
+export async function readCapabilities(response: Response) {
   const body = await responseObject(response);
   const { width, height } = body;
   if (!positiveInteger(width, 65535) || !positiveInteger(height, 65535)) {
     throw new TransportError('protocol', 'The engine did not return valid desktop dimensions');
   }
-  return { width, height, platform: hostPlatform(body.backend, body.wayland) };
+  // Extension fields: engines that do not report them (the upstream
+  // engine) simply leave them undefined, and consumers keep their
+  // baseline behaviour.
+  return {
+    width,
+    height,
+    platform: hostPlatform(body.backend, body.wayland),
+    engine: optionalString(body.engine),
+    codec: optionalString(body.codec),
+    codecs: optionalStringList(body.codecs),
+    audio: typeof body.audio === 'boolean' ? body.audio : undefined,
+    files: typeof body.files === 'boolean' ? body.files : undefined,
+    filesMaxBytes:
+      typeof body.filesMaxBytes === 'number' && body.filesMaxBytes > 0
+        ? body.filesMaxBytes
+        : undefined,
+    clipboardImage: typeof body.clipboardImage === 'boolean' ? body.clipboardImage : undefined,
+    target: optionalString(body.target),
+    windowId: positiveInteger(body.windowId, 0xffffffff) ? body.windowId : undefined,
+  };
 }
 
 export function isGrantId(id: unknown): id is string {

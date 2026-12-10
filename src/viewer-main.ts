@@ -13,7 +13,10 @@ import { resolveSharedSession } from './adapters/browser/shared-session.js';
 import { browserTheme } from './adapters/browser/theme-preference.js';
 import { LocalVault, MemoryVault } from './adapters/browser/vaults.js';
 import { WebCodecsDecoder } from './adapters/browser/webcodecs-decoder.js';
+import { RelayEngineHost } from './adapters/relay-engine/relay-engine-host.js';
 import { ScreenRelayHost } from './adapters/screen-relay/screen-relay-host.js';
+import type { CredentialVault } from './ports/credential-vault.js';
+import type { SessionRef } from './ports/host-transport.js';
 import { I18n } from './ui/shared/i18n.js';
 import { ViewerApp, type ViewerDeps } from './ui/viewer/viewer-app.js';
 
@@ -33,14 +36,15 @@ async function resolveEntry(): Promise<ViewerDeps | null> {
   const ephemeralVault = new MemoryVault();
   const shared = await resolveSharedSession(ephemeralVault);
   if (shared) {
-    const host = new ScreenRelayHost(ephemeralVault);
+    const host = await chooseHost(ephemeralVault, shared.session);
     return { ...browser, ...shared, host, fileTransfer: host };
   }
   const sessionId = new URLSearchParams(location.search).get('s');
   if (!sessionId) return null;
   const stored = await new IndexedDbSessionStore().get(sessionId);
   if (!stored) return null;
-  const host = new ScreenRelayHost(new LocalVault());
+  const vault = new LocalVault();
+  const host = await chooseHost(vault, stored);
   return {
     ...browser,
     host,
@@ -48,6 +52,25 @@ async function resolveEntry(): Promise<ViewerDeps | null> {
     session: stored,
     title: stored.label,
   };
+}
+
+/**
+ * Pick the host adapter by the engine's own capabilities answer:
+ * an engine that names itself 'relay-engine' gets the extension
+ * adapter seeded with that probe; anything else (the upstream
+ * engine, or an engine that cannot be probed) keeps the baseline
+ * adapter and its exact current behaviour.
+ */
+async function chooseHost(
+  vault: CredentialVault,
+  session: SessionRef,
+): Promise<ScreenRelayHost> {
+  const bootstrap = new ScreenRelayHost(vault);
+  const probe = await bootstrap.probe(session).catch(() => null);
+  if (probe?.reachable && probe.engine === 'relay-engine') {
+    return new RelayEngineHost(vault, { sessionId: session.id, probe });
+  }
+  return bootstrap;
 }
 
 const app = document.querySelector('ra-viewer');

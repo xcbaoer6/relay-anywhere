@@ -14,6 +14,27 @@ export interface DetectedCodec {
   codec: string;
 }
 
+/**
+ * Stream codec negotiation: given the codec the engine is streaming
+ * now, the codecs it can switch to, and whether this browser can
+ * decode HEVC, decide the `codec` stream parameter to ask for —
+ * or null to leave the stream exactly as the engine configured it.
+ *
+ * The only switch that matters: the engine is on HEVC, this browser
+ * cannot decode HEVC, and the engine can fall back to H.264. When
+ * the browser can decode HEVC the engine's configured codec stands
+ * either way (asking for HEVC explicitly would only restart the
+ * encoder for nothing when it already is the configured codec).
+ */
+export function chooseNegotiatedCodec(
+  active: string | undefined,
+  supported: readonly string[] | undefined,
+  browserHevc: boolean,
+): 'hevc' | 'h264' | null {
+  if (active !== 'hevc' || browserHevc) return null;
+  return supported?.includes('h264') ? 'h264' : null;
+}
+
 export function detectCodecFromKeyframe(unit: Uint8Array): DetectedCodec | null {
   if (findHevcNal(unit, HEVC_NAL.VPS) && findHevcNal(unit, HEVC_NAL.SPS)) {
     const codec = hevcCodecStringFromKeyframe(unit);

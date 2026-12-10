@@ -149,12 +149,15 @@ export class ViewerControls {
       if (revision !== this.clipboardRevision) return;
       find<HTMLTextAreaElement>(this.root, '#cp-pull textarea').value = text;
       this.clipboardFeedback(tr('刚刚拉取'));
-      await this.clipboardImage.pullRemote();
     } catch {
       if (revision === this.clipboardRevision) this.clipboardFeedback(tr('拉取失败，请检查连接。'));
     } finally {
       this.finishClipboardOperation(revision);
     }
+    // The image half runs even when the text half fails: when the
+    // remote clipboard holds an image, the text read answers
+    // unavailable by design — the image is the actual payload.
+    if (revision === this.clipboardRevision) await this.clipboardImage.pullRemote();
   }
 
   private async writeClipboard(): Promise<void> {

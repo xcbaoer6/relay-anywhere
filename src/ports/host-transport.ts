@@ -26,6 +26,26 @@ export interface SessionProbe {
   platform?: HostPlatform;
   /** Structured reason when unreachable (TransportErrorKind). */
   reason?: string;
+  /** Engine identity when the host says which engine it is
+   *  ('relay-engine' for the self-built engine; undefined for the
+   *  upstream engine, which does not name itself). */
+  engine?: string;
+  /** Codec the engine is currently streaming, when it reports one. */
+  codec?: string;
+  /** Codecs the engine can switch to on negotiation. */
+  codecs?: string[];
+  /** The engine's remote-audio channel is live. */
+  audio?: boolean;
+  /** The engine accepts file transfers. */
+  files?: boolean;
+  /** Largest single file the engine's file channel accepts. */
+  filesMaxBytes?: number;
+  /** The engine's clipboard carries images as well as text. */
+  clipboardImage?: boolean;
+  /** Capture target currently in force ('fullscreen' | 'window' | …). */
+  target?: string;
+  /** Window id when the current target is a single window. */
+  windowId?: number;
 }
 
 export interface SnapshotRef {
@@ -61,7 +81,42 @@ export interface ControlHandle {
   close(): void;
 }
 
-export type HostFeature = 'grants' | 'clipboard' | 'clipboard-image' | 'files' | 'metrics';
+export type HostFeature =
+  | 'grants'
+  | 'clipboard'
+  | 'clipboard-image'
+  | 'files'
+  | 'metrics'
+  | 'audio'
+  | 'windows';
+
+export interface AudioEvents {
+  onError(error: TransportError): void;
+}
+
+/** A live remote-audio playback. Starts muted in effect: nothing
+ *  plays until the UI un-mutes it (the viewer opens the channel
+ *  only on the user's explicit action). Volume is 0..1. */
+export interface AudioHandle {
+  setMuted(muted: boolean): void;
+  setVolume(volume: number): void;
+  close(): void;
+}
+
+/** One top-level window on the host, as the window list reports it. */
+export interface HostWindow {
+  id: number;
+  title: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** What the capture should be pointed at. */
+export type CaptureTargetSelection =
+  | { kind: 'fullscreen' }
+  | { kind: 'window'; windowId: number };
 
 export interface HostTransport {
   probe(session: SessionRef): Promise<SessionProbe>;
@@ -78,5 +133,16 @@ export interface HostTransport {
   /** Replace the host clipboard's content with an image. Only
    *  callable when supports('clipboard-image') is true. */
   writeClipboardImage(session: SessionRef, image: Blob): Promise<void>;
+  /** Open the host's remote-audio channel for playback. Only
+   *  callable when supports('audio') is true. */
+  openAudio(session: SessionRef, events: AudioEvents): AudioHandle;
+  /** List the host's top-level windows. Only callable when
+   *  supports('windows') is true. */
+  listWindows(session: SessionRef): Promise<HostWindow[]>;
+  /** Point the capture at the whole screen or one window. Only
+   *  callable when supports('windows') is true. The engine applies
+   *  the switch asynchronously; probe() reports the target actually
+   *  in force. */
+  setCaptureTarget(session: SessionRef, target: CaptureTargetSelection): Promise<void>;
   supports(feature: HostFeature): boolean;
 }

@@ -15,7 +15,7 @@ AI 智能体也好，都能看、能点、能打字、能截图。
 
 ## 状态
 
-**v0.3.3 已发布。** 这一版改善了 Linux X11 下 Chromium 的键盘输入稳定性。
+**v1.0.0 已发布。** 自研 relay 引擎成为默认的被控端引擎，观看端支持文件传输、剪贴板图片、桌面音频与选窗，界面提供十种语言。
 
 relay-anywhere 自带一个
 MCP 服务：你自己的 AI agent 连上它，就能操作你在浏览器里看着的同一块
@@ -55,7 +55,7 @@ MCP 服务：你自己的 AI agent 连上它，就能操作你在浏览器里看
    干完活带图交卷。
 
 浏览器和 MCP 两条链路都在 Linux 上用真实的 screen-relay 引擎做了验证。
-本版变更见 [v0.3.3 发布说明](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.3.3)。
+本版变更见 [v1.0.0 发布说明](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v1.0.0)。
 
 ## 快速上手——大约 10 分钟跑通
 

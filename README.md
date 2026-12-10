@@ -16,7 +16,7 @@ browser entry point, no per-platform client apps.
 
 ## Status
 
-**v0.3.3 is released.** It improves Chromium keyboard input stability on Linux X11.
+**v1.0.0 is released.** The self-built relay engine is now the default host engine, with file transfer, clipboard images, desktop audio and window selection in the viewer, and the interface in ten languages.
 
 relay-anywhere ships an MCP server that lets your own AI agent operate
 the same desktop you watch in the browser:
@@ -64,7 +64,7 @@ The verified paths now are:
 
 The browser and MCP paths were tested against a real screen-relay
 engine on Linux. See the
-[v0.3.3 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v0.3.3).
+[v1.0.0 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v1.0.0).
 
 ## Quick start — working in about 10 minutes
 

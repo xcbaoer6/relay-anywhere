@@ -88,6 +88,19 @@
       </button>
       <button
         type="button"
+        class="ibtn"
+        data-open-audio
+        popovertarget="audioPop"
+        data-anchor
+        data-tip="远程声音"
+        aria-label="远程声音"
+        data-when="view control taken"
+        hidden
+      >
+        <svg class="i"><use href="#i-volume" /></svg>
+      </button>
+      <button
+        type="button"
         class="ibtn ibtn--fs"
         data-view-action="fullscreen"
         data-tip="全屏"
@@ -136,8 +149,31 @@
         </div>
       </div>
     </div>
+    <div id="audioPop" popover>
+      <div class="pop">
+        <div class="pop__row">
+          <span
+            ><svg class="i"><use href="#i-volume" /></svg>远程声音</span
+          ><b data-audio-state>未启用</b>
+        </div>
+        <div class="pop__row">
+          <span>音量</span>
+          <input type="range" min="0" max="100" value="80" data-audio-volume aria-label="音量" />
+        </div>
+        <div class="pop__row">
+          <button type="button" class="btn btn--sm" data-audio-toggle>启用声音</button>
+        </div>
+        <p class="menu__note" data-audio-note hidden>远端音频未启用</p>
+      </div>
+    </div>
     <div id="morePop" popover>
       <div class="menu">
+        <div data-windows-section hidden>
+          <div class="menu__label">
+            <svg class="i"><use href="#i-window" /></svg>窗口
+          </div>
+          <div data-windows-menu></div>
+        </div>
         <div class="menu__label">
           <svg class="i"><use href="#i-sparkle" /></svg>画质
         </div>

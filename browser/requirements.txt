@@ -1,6 +1,0 @@
-# Pinned to the versions verified against the relay desktop use case.
-# Camoufox and Playwright must move together: the browser build and the
-# driver protocol are a matched pair (a newer Playwright cannot drive
-# this browser build and fails during protocol initialisation).
-camoufox[geoip]==0.5.9
-playwright==1.62.0

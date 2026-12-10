@@ -1,11 +1,15 @@
 import { INPUT_SIZE, MAX_INPUT_BATCH } from '../../core/protocol/input-records.js';
 import type { CredentialVault } from '../../ports/credential-vault.js';
 import { TransportError } from '../../ports/errors.js';
-import type { FileTransfer } from '../../ports/file-transfer.js';
+import type { FileSource, FileTransfer } from '../../ports/file-transfer.js';
 import type { GrantRecord, GrantScope, GrantService, GrantTtl } from '../../ports/grant-service.js';
 import type {
+  AudioEvents,
+  AudioHandle,
+  CaptureTargetSelection,
   HostFeature,
   HostTransport,
+  HostWindow,
   SessionProbe,
   SessionRef,
   SnapshotRef,
@@ -23,17 +27,23 @@ export class ScreenRelayHost implements HostTransport, GrantService, FileTransfe
 
   constructor(private readonly vault: CredentialVault) {}
 
-  private async token(session: SessionRef): Promise<string> {
+  protected async token(session: SessionRef): Promise<string> {
     const token = await this.vault.get(session.id);
     if (!token) throw new TransportError('unauthorized', 'No credential stored for this session');
     return token;
   }
 
-  private fullToken(session: SessionRef): Promise<string> {
+  protected fullToken(session: SessionRef): Promise<string> {
     if (session.scope !== 'full') {
       throw new TransportError('unauthorized', 'This operation requires the session credential');
     }
     return this.token(session);
+  }
+
+  /** Extra /stream query for engine-specific negotiation, computed
+   *  while the stream opens. The upstream engine needs none. */
+  protected streamQuery(_session: SessionRef): Promise<string | undefined> {
+    return Promise.resolve(undefined);
   }
 
   async probe(session: SessionRef): Promise<SessionProbe> {
@@ -66,13 +76,13 @@ export class ScreenRelayHost implements HostTransport, GrantService, FileTransfe
     // Token lookup can finish after the caller has switched sessions or modes.
     let inner: ReturnType<typeof openStreamConnection> | null = null;
     let closed = false;
-    void this.token(session)
-      .then((token) => {
+    void Promise.all([this.token(session), this.streamQuery(session)])
+      .then(([token, query]) => {
         if (closed) return;
         if (mode === 'claim' && session.scope === 'watch') {
           throw new TransportError('unauthorized', 'A watch grant cannot own input');
         }
-        inner = openStreamConnection(session, token, mode, events);
+        inner = openStreamConnection(session, token, mode, events, query);
       })
       .catch((error: unknown) => {
         if (!closed) {
@@ -152,16 +162,38 @@ export class ScreenRelayHost implements HostTransport, GrantService, FileTransfe
   // image/file methods therefore report 'unsupported' honestly; the
   // capability flags keep the UI from offering them. If the upstream
   // grows a channel, only this adapter changes.
-  async readClipboardImage(): Promise<Blob | null> {
+  async readClipboardImage(_session: SessionRef): Promise<Blob | null> {
     throw new TransportError('unsupported', 'The engine clipboard carries text only');
   }
 
-  async writeClipboardImage(): Promise<void> {
+  async writeClipboardImage(_session: SessionRef, _image: Blob): Promise<void> {
     throw new TransportError('unsupported', 'The engine clipboard carries text only');
   }
 
-  async sendFile(): Promise<void> {
+  async sendFile(
+    _session: SessionRef,
+    _file: FileSource,
+    _onProgress: (sentBytes: number) => void,
+    _signal: AbortSignal,
+  ): Promise<void> {
     throw new TransportError('unsupported', 'The engine has no file transfer channel');
+  }
+
+  // The upstream engine has no audio channel and no runtime capture
+  // retargeting either; same honest-unsupported treatment.
+  openAudio(_session: SessionRef, _events: AudioEvents): AudioHandle {
+    throw new TransportError('unsupported', 'The engine has no audio channel');
+  }
+
+  async listWindows(_session: SessionRef): Promise<HostWindow[]> {
+    throw new TransportError('unsupported', 'The engine cannot retarget capture');
+  }
+
+  async setCaptureTarget(
+    _session: SessionRef,
+    _target: CaptureTargetSelection,
+  ): Promise<void> {
+    throw new TransportError('unsupported', 'The engine cannot retarget capture');
   }
 
   supports(feature: HostFeature): boolean {

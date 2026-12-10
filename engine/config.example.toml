@@ -1,0 +1,36 @@
+# relay-engine example configuration. Copy to engine.toml and adjust.
+# The session token is NOT stored here: it lives in the token file
+# (created on first run, mode 0600).
+
+listen = "127.0.0.1:8091"
+token_file = "engine-token"
+# display = ":0"
+
+[capture]
+# fullscreen | window | virtual
+target = "fullscreen"
+# window_id = 8388609
+# window_title = "Terminal"
+virtual_width = 1280
+virtual_height = 720
+# h264 | hevc
+codec = "h264"
+fps = 30
+
+[input]
+# xtest (X sessions, window sessions, virtual displays)
+# uinput (kernel-level devices: Wayland sessions, greeters)
+backend = "xtest"
+
+[audio]
+enabled = false
+# application = "Firefox"
+
+[files]
+# Viewer file transfers (/files extension channel). Files land in
+# work_dir (relative to the daemon working directory) and may be
+# downloaded back by bare file name only; nothing outside work_dir
+# is reachable through the channel.
+enabled = true
+work_dir = "engine-files"
+max_bytes = 67108864

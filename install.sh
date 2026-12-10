@@ -9,13 +9,23 @@
 #   - the desktop browser (this repo's browser/ component: a browser
 #     with a pinned device identity and a persistent profile, opened
 #     inside the session with the `relay-browser` command)
+#   - the self-built engine (this repo's engine/ component): the
+#     default controlled-host engine. It is built, installed and
+#     started by this script, and new sessions point at it.
+#     screen-relay stays installed and its session stays startable
+#     as the explicit fallback: point a session at the screen-relay
+#     address instead to use it.
 # then starts the session, runs self-checks, issues the first MCP token
 # and prints the watch link, the MCP endpoint, the token and a
 # ready-to-paste agent configuration.
 #
-# Usage:  ./install.sh [--auto-update] [--no-browser] [--channel <stable|beta>]
+# Usage:  ./install.sh [--auto-update] [--no-browser] [--no-engine] [--channel <stable|beta>]
 #         ./install.sh --update [--auto]
 # --no-browser   Skip the desktop browser component.
+# --no-engine    Skip the self-built engine (engine/ component, Rust);
+#                sessions then use screen-relay, the fallback engine.
+# --with-engine  Kept for compatibility: the engine is installed by
+#                default, so this flag changes nothing.
 # --channel      Update channel this host follows: stable (default)
 #                tracks the latest published release; beta also
 #                takes pre-releases. Recorded in the state dir's
@@ -61,6 +71,7 @@ MCP_PORT="${RELAY_MCP_PORT:-8090}"
 
 REPO_URL="https://github.com/xcbaoer6/relay-anywhere.git"
 INSTALL_DIR="${RELAY_INSTALL_DIR:-/opt/relay-anywhere}"
+ENGINE_DIR="$INSTALL_DIR/engine"
 BRIDGE_DIR="$INSTALL_DIR/mcp-bridge"
 STATE_DIR="$HOME/.relay-anywhere-mcp"
 BROWSER_HOME="${RELAY_BROWSER_HOME:-$HOME/.relay-anywhere/browser}"
@@ -74,6 +85,8 @@ MODE="install"
 AUTO_UPDATE=0
 UPDATE_AUTO=0
 BROWSER=1
+ENGINE=1
+ENGINE_ADDR="127.0.0.1:8091"
 CHANNEL=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -81,9 +94,11 @@ while [ $# -gt 0 ]; do
     --auto-update) AUTO_UPDATE=1 ;;
     --auto) UPDATE_AUTO=1 ;;
     --no-browser) BROWSER=0 ;;
+    --with-engine) ENGINE=1 ;;
+    --no-engine) ENGINE=0 ;;
     --channel) shift; [ $# -gt 0 ] || die "--channel needs a value (stable or beta)"; CHANNEL="$1" ;;
     --channel=*) CHANNEL="${1#--channel=}" ;;
-    *) die "unknown argument: $1 (expected --update, --auto, --auto-update, --no-browser or --channel)" ;;
+    *) die "unknown argument: $1 (expected --update, --auto, --auto-update, --no-browser, --with-engine, --no-engine or --channel)" ;;
   esac
   shift
 done
@@ -367,6 +382,76 @@ else
   info "desktop browser skipped (--no-browser)"
 fi
 
+# ------------------------------------------------- Self-built engine
+# The default controlled-host engine: builds the engine/ workspace,
+# installs the daemon beside the other components, provisions its
+# config, and starts it. New sessions point at this engine (address
+# $ENGINE_ADDR, token in $ENGINE_DIR/engine-token). screen-relay
+# stays installed as the explicit fallback — point a session at the
+# screen-relay address instead to use it.
+if [ "$ENGINE" -eq 1 ]; then
+  say "Building the self-built engine"
+  command -v cargo >/dev/null 2>&1 \
+    || die "cargo not found (the engine is a Rust workspace; install Rust or rerun with --no-engine)"
+  ( cd "$SRC_DIR/engine" && cargo build --release -p relay-engine-server )
+  $SUDO mkdir -p "$ENGINE_DIR"
+  $SUDO install -m 0755 "$SRC_DIR/engine/target/release/relay-engine" "$ENGINE_DIR/relay-engine"
+  $SUDO install -m 0644 "$SRC_DIR/engine/config.example.toml" "$ENGINE_DIR/config.example.toml"
+  # Provision the live config once; an existing engine.toml is the
+  # operator's and is never overwritten.
+  if [ ! -f "$ENGINE_DIR/engine.toml" ]; then
+    $SUDO install -m 0644 "$SRC_DIR/engine/config.example.toml" "$ENGINE_DIR/engine.toml"
+  fi
+
+  # The engine attaches to the desktop session's display: prefer the
+  # display of the live screen-relay session, else the caller's.
+  ENGINE_DISPLAY="${DISPLAY:-}"
+  SR_DISPLAY="$(screen-relay status --json 2>/dev/null | sed -n 's/.*"display": *"\([^"]*\)".*/\1/p' | head -1)"
+  [ -n "$SR_DISPLAY" ] && ENGINE_DISPLAY="$SR_DISPLAY"
+  # Same for the display's authority file: without it the engine is
+  # refused by the X server even with the right DISPLAY.
+  ENGINE_XAUTHORITY="$(screen-relay status --json 2>/dev/null | sed -n 's/.*"xauthority": *"\([^"]*\)".*/\1/p' | head -1)"
+  [ -n "$ENGINE_XAUTHORITY" ] || ENGINE_XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}"
+
+  say "Starting the self-built engine"
+  if curl -fsS "http://${ENGINE_ADDR}/health" >/dev/null 2>&1; then
+    info "engine already running at $ENGINE_ADDR"
+  elif command -v systemctl >/dev/null 2>&1 && systemctl is-system-running >/dev/null 2>&1; then
+    $SUDO tee "/etc/systemd/system/relay-engine.service" >/dev/null <<EOF
+[Unit]
+Description=relay-anywhere self-built engine
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=$ENGINE_DIR
+ExecStart=$ENGINE_DIR/relay-engine --config $ENGINE_DIR/engine.toml
+Environment=DISPLAY=$ENGINE_DISPLAY
+Environment=XAUTHORITY=$ENGINE_XAUTHORITY
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    $SUDO systemctl daemon-reload
+    $SUDO systemctl enable --now relay-engine
+  else
+    info "systemd not available; starting the engine in the background instead"
+    ( cd "$ENGINE_DIR" && DISPLAY="$ENGINE_DISPLAY" XAUTHORITY="$ENGINE_XAUTHORITY" nohup "$ENGINE_DIR/relay-engine" \
+        --config "$ENGINE_DIR/engine.toml" > "$ENGINE_DIR/engine.log" 2>&1 & )
+  fi
+  ENGINE_HEALTH=""
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    ENGINE_HEALTH="$(curl -fsS "http://${ENGINE_ADDR}/health" 2>/dev/null || true)"
+    [ -n "$ENGINE_HEALTH" ] && break
+    sleep 1
+  done
+  [ -n "$ENGINE_HEALTH" ] \
+    || die "self-built engine did not answer on $ENGINE_ADDR (log: journalctl -u relay-engine or $ENGINE_DIR/engine.log)"
+  info "engine health: $ENGINE_HEALTH"
+fi
+
 # ------------------------------------------- Auto-update timer (opt-in)
 if [ "$AUTO_UPDATE" -eq 1 ]; then
   say "Registering the auto-update timer (every 10 minutes)"
@@ -435,6 +520,12 @@ if [ "$BROWSER" -eq 1 ]; then
     || info "desktop browser: identity will be pinned on first launch"
 fi
 
+if [ "$ENGINE" -eq 1 ]; then
+  curl -fsS "http://${ENGINE_ADDR}/health" >/dev/null 2>&1 \
+    && info "self-built engine: running at $ENGINE_ADDR (the default for new sessions)" \
+    || die "self-built engine is not answering on $ENGINE_ADDR (log: journalctl -u relay-engine or $ENGINE_DIR/engine.log)"
+fi
+
 # ------------------------------------------------------------------ Token
 say "Issuing the first MCP token"
 TOKEN_JSON="$("$NODE_BIN_DIR/node" "$BRIDGE_DIR/dist/server.js" token issue --name default)"
@@ -498,3 +589,23 @@ cat <<EOF
  }
 ====================================================================
 EOF
+
+if [ "$ENGINE" -eq 1 ]; then
+  cat <<EOF
+
+====================================================================
+ Default engine: the self-built engine (already running).
+
+   Engine address:  http://${ENGINE_ADDR}
+   Session token:   in $ENGINE_DIR/engine-token (mode 0600)
+
+ New sessions point at this engine: in the portal, register the
+ session with the engine address above and the token from that
+ file; behind a form-A proxy, point the proxy at the same address.
+
+ Fallback: screen-relay is still installed and its session is the
+ one linked at the top of this report. Point a session at the
+ screen-relay address and its token instead to use it.
+====================================================================
+EOF
+fi
