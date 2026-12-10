@@ -1,6 +1,15 @@
 import type { FrameDecoder } from '../../ports/frame-decoder.js';
 
+/** Steady-state queue cap: bounds decode latency once frames flow. */
 const MAX_DECODE_QUEUE = 4;
+/** Cap before the decoder has caught up. WebKit's VideoDecoder buffers
+ *  roughly a dozen chunks (~1 s) before its first output; a tight cap
+ *  starves it — the queue fills, deltas drop, the requested keyframe
+ *  cannot enter either, and the pipeline resets a decoder that was
+ *  never broken, forever (iOS/Safari never presents a frame). So the
+ *  cap stays generous until the queue is first seen drained, which on
+ *  Chrome happens immediately and on WebKit once it starts flowing. */
+const MAX_DECODE_QUEUE_WARMUP = 24;
 
 export class WebCodecsDecoder implements FrameDecoder {
   private decoder: VideoDecoder | null = null;
@@ -9,6 +18,10 @@ export class WebCodecsDecoder implements FrameDecoder {
   private animation = 0;
   private settled: (timestamp: number, presented: boolean) => void = () => {};
   private onError: () => void = () => {};
+  /** True once output has started and the queue has been seen drained
+   *  below the steady-state cap; until then the warmup cap applies. */
+  private caughtUp = false;
+  private outputSeen = false;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     const context = canvas.getContext('2d', { alpha: false });
@@ -45,13 +58,18 @@ export class WebCodecsDecoder implements FrameDecoder {
 
   decode(data: Uint8Array, keyframe: boolean, timestamp: number): boolean {
     const decoder = this.decoder;
-    if (decoder?.state !== 'configured' || decoder.decodeQueueSize >= MAX_DECODE_QUEUE)
-      return false;
+    if (decoder?.state !== 'configured') return false;
+    if (!this.caughtUp && this.outputSeen && decoder.decodeQueueSize < MAX_DECODE_QUEUE)
+      this.caughtUp = true;
+    const cap = this.caughtUp ? MAX_DECODE_QUEUE : MAX_DECODE_QUEUE_WARMUP;
+    if (decoder.decodeQueueSize >= cap) return false;
     decoder.decode(new EncodedVideoChunk({ type: keyframe ? 'key' : 'delta', timestamp, data }));
     return true;
   }
 
   reset(): void {
+    this.caughtUp = false;
+    this.outputSeen = false;
     if (this.animation) cancelAnimationFrame(this.animation);
     this.animation = 0;
     this.pending?.close();
@@ -69,6 +87,7 @@ export class WebCodecsDecoder implements FrameDecoder {
   }
 
   private enqueue(frame: VideoFrame): void {
+    this.outputSeen = true;
     if (this.pending) {
       const timestamp = this.pending.timestamp;
       this.pending.close();
