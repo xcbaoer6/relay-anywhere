@@ -1,4 +1,5 @@
 import { EnhancePolicy } from '../../core/frames/enhance-policy.js';
+import { tr } from '../shared/i18n.js';
 import type { EnhancePreference } from '../../ports/enhance-preference.js';
 import type { EnhanceTier, FrameEnhancer } from '../../ports/frame-enhancer.js';
 import type { ViewerStage } from './viewer-stage.js';
@@ -111,8 +112,8 @@ export class ViewerEnhance {
   private reportStatus(): void {
     const label =
       this.tier === 'off'
-        ? '流畅 · 直通'
-        : `${TIER_LABEL[this.tier]}${this.policy.degraded ? ' · 已自动降级' : ''}`;
+        ? tr('流畅 · 直通')
+        : `${tr(TIER_LABEL[this.tier])}${this.policy.degraded ? tr(' · 已自动降级') : ''}`;
     if (label === this.lastStatus) return;
     this.lastStatus = label;
     this.hooks.onStatus(label);

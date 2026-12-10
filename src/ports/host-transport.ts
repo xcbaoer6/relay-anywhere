@@ -61,7 +61,7 @@ export interface ControlHandle {
   close(): void;
 }
 
-export type HostFeature = 'grants' | 'clipboard' | 'metrics';
+export type HostFeature = 'grants' | 'clipboard' | 'clipboard-image' | 'files' | 'metrics';
 
 export interface HostTransport {
   probe(session: SessionRef): Promise<SessionProbe>;
@@ -72,5 +72,11 @@ export interface HostTransport {
   connectControl(session: SessionRef): Promise<ControlHandle>;
   readClipboard(session: SessionRef): Promise<string>;
   writeClipboard(session: SessionRef, text: string): Promise<void>;
+  /** The host clipboard's image, or null when it holds none. Only
+   *  callable when supports('clipboard-image') is true. */
+  readClipboardImage(session: SessionRef): Promise<Blob | null>;
+  /** Replace the host clipboard's content with an image. Only
+   *  callable when supports('clipboard-image') is true. */
+  writeClipboardImage(session: SessionRef, image: Blob): Promise<void>;
   supports(feature: HostFeature): boolean;
 }

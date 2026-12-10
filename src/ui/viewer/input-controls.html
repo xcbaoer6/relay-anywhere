@@ -60,6 +60,17 @@
         <svg class="i"><use href="#i-download" /></svg>拉取
       </button>
     </div>
+    <div class="clip-image" data-clip-image>
+      <div class="clip-image__head"><span>图片剪贴板</span></div>
+      <p class="meta" data-clip-image-note hidden>当前引擎的剪贴板只传文字，图片同步不可用</p>
+      <img class="clip-image__preview" data-clip-image-preview alt="" hidden />
+      <div class="row">
+        <span class="meta" data-clip-image-feedback role="status"></span>
+        <button type="button" class="btn btn--sm" data-clip-image-read>从本机剪贴板读取图片</button>
+        <button type="button" class="btn btn--sm" data-clip-image-copy hidden>把图片复制到本机剪贴板</button>
+        <button type="button" class="btn btn--sm" data-clip-image-download hidden>下载图片</button>
+      </div>
+    </div>
   </div>
   <div role="tabpanel" id="cp-push" hidden>
     <textarea class="textarea" placeholder="粘贴要放进远程剪贴板的文字"></textarea>

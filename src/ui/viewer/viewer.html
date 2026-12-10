@@ -129,6 +129,11 @@
             ><svg class="i"><use href="#i-sparkle" /></svg>画质</span
           ><b data-metric="quality">—</b>
         </div>
+        <div class="pop__row">
+          <span
+            ><svg class="i"><use href="#i-monitor" /></svg>编码</span
+          ><b data-metric="codec">—</b>
+        </div>
       </div>
     </div>
     <div id="morePop" popover>
@@ -166,6 +171,10 @@
           超分<span class="menu__hint">锐化 + 超分</span>
         </button>
         <p class="menu__note" data-enhance-note>「清晰」「超分」暂不可用，目前只有「流畅」。</p>
+        <div class="menu__label">
+          <svg class="i"><use href="#i-sparkle" /></svg>语言
+        </div>
+        <div data-lang-menu></div>
         <button type="button" class="menu__item menu__item--danger" data-view-action="disconnect">
           <svg class="i"><use href="#i-plug" /></svg>断开
         </button>
@@ -223,6 +232,26 @@
         <img class="bunny" src="mascot.webp" alt="" /><span class="banner__text">接管未成功，已回到观看</span>
       </div>
       <ra-viewer-mascot data-when="view control taken"></ra-viewer-mascot>
+
+      <!-- 文件拖放层：拖文件到画面上时出现 -->
+      <div class="drop-zone" data-drop-zone hidden>
+        <div class="drop-zone__box">
+          <svg class="i"><use href="#i-upload" /></svg>
+          <p data-drop-label>把文件拖到画面上即可发送到远程桌面</p>
+        </div>
+      </div>
+
+      <!-- 文件传输队列 -->
+      <aside class="files-panel" data-files-panel hidden aria-label="文件传输">
+        <div class="files-panel__head">
+          <span>文件传输</span>
+          <button type="button" class="btn btn--sm" data-files-clear>清除已完成</button>
+          <button type="button" class="ibtn ibtn--xs" data-files-close aria-label="关闭">
+            <svg class="i"><use href="#i-x" /></svg>
+          </button>
+        </div>
+        <ul class="files-panel__list" data-files-list></ul>
+      </aside>
     </main>
 
     <!-- ===== 操作区：分类坞与卡片住在这里。手机竖屏时它是画面下方

@@ -1,6 +1,8 @@
 import type { HostTransport, SessionRef } from '../../ports/host-transport.js';
 import type { KeyPreferences } from '../../ports/key-preferences.js';
 import { all, find } from '../shared/dom.js';
+import { tr } from '../shared/i18n.js';
+import { ViewerClipboardImage } from './viewer-clipboard-image.js';
 import type { ViewerInputController } from './viewer-input.js';
 
 export class ViewerControls {
@@ -8,6 +10,7 @@ export class ViewerControls {
   private clipboardRevision = 0;
   private busy = false;
   private holding = false;
+  private readonly clipboardImage: ViewerClipboardImage;
 
   constructor(
     private readonly root: HTMLElement,
@@ -17,6 +20,7 @@ export class ViewerControls {
     private readonly keys: KeyPreferences,
   ) {
     this.input.setCmdAsCtrl(this.keys.readCmdAsCtrl());
+    this.clipboardImage = new ViewerClipboardImage(root, session, host);
     this.bind();
     this.trackKeyboardInset();
   }
@@ -63,13 +67,14 @@ export class ViewerControls {
   }
 
   clipboardChanged(): void {
-    if (this.panel?.id === 'clipPanel') this.clipboardFeedback('远程剪贴板有更新。');
+    if (this.panel?.id === 'clipPanel') this.clipboardFeedback(tr('远程剪贴板有更新。'));
   }
 
   clearSensitiveState(): void {
     this.clipboardRevision += 1;
     this.busy = false;
     this.closePanels();
+    this.clipboardImage.clear();
     for (const node of all<HTMLTextAreaElement>(this.root, 'textarea')) node.value = '';
     this.clipboardFeedback('');
     this.clipboardFeedback('', true);
@@ -121,7 +126,7 @@ export class ViewerControls {
       this.closePanels();
       field.value = '';
     } catch {
-      feedback.textContent = '文字包含无法发送的字符。';
+      feedback.textContent = tr('文字包含无法发送的字符。');
       feedback.hidden = false;
     }
   }
@@ -143,9 +148,10 @@ export class ViewerControls {
       const text = await this.host.readClipboard(this.session);
       if (revision !== this.clipboardRevision) return;
       find<HTMLTextAreaElement>(this.root, '#cp-pull textarea').value = text;
-      this.clipboardFeedback('刚刚拉取');
+      this.clipboardFeedback(tr('刚刚拉取'));
+      await this.clipboardImage.pullRemote();
     } catch {
-      if (revision === this.clipboardRevision) this.clipboardFeedback('拉取失败，请检查连接。');
+      if (revision === this.clipboardRevision) this.clipboardFeedback(tr('拉取失败，请检查连接。'));
     } finally {
       this.finishClipboardOperation(revision);
     }
@@ -159,10 +165,11 @@ export class ViewerControls {
         this.session,
         find<HTMLTextAreaElement>(this.root, '#cp-push textarea').value,
       );
-      if (revision === this.clipboardRevision) this.clipboardFeedback('已推送到远程剪贴板。', true);
+      await this.clipboardImage.pushRemote();
+      if (revision === this.clipboardRevision) this.clipboardFeedback(tr('已推送到远程剪贴板。'), true);
     } catch {
       if (revision === this.clipboardRevision)
-        this.clipboardFeedback('推送失败，请检查连接。', true);
+        this.clipboardFeedback(tr('推送失败，请检查连接。'), true);
     } finally {
       this.finishClipboardOperation(revision);
     }

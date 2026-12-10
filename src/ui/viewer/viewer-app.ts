@@ -8,18 +8,22 @@ import { PointerPosition } from '../../core/input/pointer-position.js';
 import { ViewerSession } from '../../core/session/viewer-session.js';
 import { initialState, type MachineState } from '../../core/session/session-machine.js';
 import type { EnhancePreference } from '../../ports/enhance-preference.js';
+import type { FileTransfer } from '../../ports/file-transfer.js';
 import type { FrameDecoder } from '../../ports/frame-decoder.js';
 import type { FrameEnhancer } from '../../ports/frame-enhancer.js';
 import type { HostTransport, SessionRef } from '../../ports/host-transport.js';
 import type { KeyPreferences } from '../../ports/key-preferences.js';
 import type { ThemePreference } from '../../ports/theme-preference.js';
 import { all, bindPopovers, bindTabs, define, find } from '../shared/dom.js';
+import { I18n, tr } from '../shared/i18n.js';
+import { bindLanguageMenu, renderLanguageMenu } from '../shared/language-menu.js';
 import symbols from '../shared/symbols.html?raw';
 import { bindTheme } from '../shared/theme.js';
 import { STICKY_MODIFIERS } from '../../core/input/sticky-modifiers.js';
 import { HID_KEYS } from '../../core/protocol/hid-keys.js';
 import { ViewerControls } from './viewer-controls.js';
 import { ViewerEnhance } from './viewer-enhance.js';
+import { ViewerFiles } from './viewer-files.js';
 import { ViewerInputController } from './viewer-input.js';
 import { ViewerKeyLayer } from './key-layer.js';
 import { ViewerMascot } from './viewer-mascot.js';
@@ -42,6 +46,8 @@ export interface ViewerDeps {
   theme: ThemePreference;
   keys: KeyPreferences;
   enhance: EnhancePreference;
+  i18n: I18n;
+  fileTransfer: FileTransfer;
   createDecoder(canvas: HTMLCanvasElement): FrameDecoder | null;
   createEnhancer(): FrameEnhancer | null;
 }
@@ -49,6 +55,7 @@ export interface ViewerDeps {
 export class ViewerApp extends HTMLElement {
   private session: ViewerSession | null = null;
   private enhance: ViewerEnhance | null = null;
+  private i18n: I18n | null = null;
   private input!: ViewerInputController;
   private controls!: ViewerControls;
   private keyLayer!: ViewerKeyLayer;
@@ -95,6 +102,19 @@ export class ViewerApp extends HTMLElement {
     });
     this.controls = new ViewerControls(this, deps.session, deps.host, this.input, deps.keys);
     this.controls.update(false);
+    new ViewerFiles(this, this.stageEl, deps.session, deps.host, deps.fileTransfer, () =>
+      this.session?.snapshot.status === 'controlling',
+    );
+    this.i18n = deps.i18n;
+    bindLanguageMenu(find(this, '[data-lang-menu]'), deps.i18n, () => {
+      const popover = find(this, '#morePop');
+      if (popover.matches(':popover-open')) popover.hidePopover();
+    });
+    deps.i18n.onChange(() => {
+      renderLanguageMenu(find(this, '[data-lang-menu]'), deps.i18n);
+      if (this.session) this.renderState(this.session.snapshot);
+      this.syncEnhanceMenu();
+    });
     this.stage.onGesture = (gesture) => {
       if (gesture.kind !== 'wheel' && gesture.x !== undefined && gesture.y !== undefined) {
         if (this.pointer.set(gesture.x, gesture.y, gesture.origin)) this.syncCursor();
@@ -235,7 +255,7 @@ export class ViewerApp extends HTMLElement {
     }
     const note = find<HTMLElement>(this, '[data-enhance-note]');
     note.hidden = false;
-    note.textContent = '「清晰」「超分」暂不可用，目前只有「流畅」。';
+    note.textContent = tr('「清晰」「超分」暂不可用，目前只有「流畅」。');
   }
 
   private bind(): void {
@@ -264,7 +284,7 @@ export class ViewerApp extends HTMLElement {
             ? document.exitFullscreen()
             : this.requestFullscreen();
           void change.catch(() => {
-            button.setAttribute('aria-label', '浏览器当前无法进入全屏');
+            button.setAttribute('aria-label', tr('浏览器当前无法进入全屏'));
           });
         });
       }
@@ -456,24 +476,26 @@ export class ViewerApp extends HTMLElement {
     const loading = find(this, '.dots');
     loading.textContent =
       state.mode === 'claim'
-        ? '正在接管'
+        ? tr('正在接管')
         : state.notice === 'releasing'
-          ? '正在释放控制'
-          : '正在连接';
-    find(this, '[data-attempt]').textContent = `第 ${state.attempt} 次`;
+          ? tr('正在释放控制')
+          : tr('正在连接');
+    find(this, '[data-attempt]').textContent = tr('第 {n} 次', { n: state.attempt });
     find(this, '[data-claim-feedback]').hidden =
       state.status !== 'watching' || state.notice !== 'claimFailed';
-    find(this, '[data-stop-title]').textContent = frame === 'closed' ? '连接已断开' : '连接失败';
+    find(this, '[data-stop-title]').textContent =
+      frame === 'closed' ? tr('连接已断开') : tr('连接失败');
     find(this, '[data-stop-message]').textContent =
       state.failure === 'unsupported'
-        ? '请使用支持 WebCodecs 的浏览器，并通过 HTTPS 或本机地址访问。'
+        ? tr('请使用支持 WebCodecs 的浏览器，并通过 HTTPS 或本机地址访问。')
         : state.failure === 'unauthorized'
-          ? '令牌无效或会话权限不足。'
+          ? tr('令牌无效或会话权限不足。')
           : frame === 'closed'
-            ? '重新连接后会先进入观看。'
-            : '请检查会话和引擎连接后重试。';
+            ? tr('重新连接后会先进入观看。')
+            : tr('请检查会话和引擎连接后重试。');
     find<HTMLButtonElement>(this, '[data-view-action=connect]').hidden =
       state.failure === 'unsupported';
+    this.i18n?.applyTo(this);
     this.wake();
   }
 
@@ -492,6 +514,12 @@ export class ViewerApp extends HTMLElement {
       find(this, '[data-metric=fps-detail]').textContent = fps === null ? '—' : `${fps} fps`;
       if (stats.width && stats.height)
         find(this, '[data-metric=resolution]').textContent = `${stats.width}×${stats.height}`;
+      if (stats.codecKind) {
+        const label = stats.codecKind === 'hevc' ? 'HEVC' : 'H.264';
+        find(this, '[data-metric=codec]').textContent = stats.codecString
+          ? `${label} · ${stats.codecString}`
+          : label;
+      }
     };
     update();
     this.metricsTimer = window.setInterval(update, 1000);

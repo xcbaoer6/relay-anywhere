@@ -1,6 +1,7 @@
 import { INPUT_SIZE, MAX_INPUT_BATCH } from '../../core/protocol/input-records.js';
 import type { CredentialVault } from '../../ports/credential-vault.js';
 import { TransportError } from '../../ports/errors.js';
+import type { FileTransfer } from '../../ports/file-transfer.js';
 import type { GrantRecord, GrantScope, GrantService, GrantTtl } from '../../ports/grant-service.js';
 import type {
   HostFeature,
@@ -17,7 +18,7 @@ import { engineFetch } from './http-client.js';
 import { readCapabilities, readSnapshot, responseObject } from './http-response.js';
 import { openStreamConnection } from './stream-connection.js';
 
-export class ScreenRelayHost implements HostTransport, GrantService {
+export class ScreenRelayHost implements HostTransport, GrantService, FileTransfer {
   private readonly grants = new GrantClient();
 
   constructor(private readonly vault: CredentialVault) {}
@@ -143,6 +144,24 @@ export class ScreenRelayHost implements HostTransport, GrantService {
     if (length !== new TextEncoder().encode(text).byteLength) {
       throw new TransportError('protocol', 'The engine did not write all clipboard text');
     }
+  }
+
+  // The upstream protocol's clipboard endpoint carries text only
+  // (PROTOCOL.md "Endpoints": GET|POST /clipboard is a text payload),
+  // and no endpoint or stream message accepts files or images. The
+  // image/file methods therefore report 'unsupported' honestly; the
+  // capability flags keep the UI from offering them. If the upstream
+  // grows a channel, only this adapter changes.
+  async readClipboardImage(): Promise<Blob | null> {
+    throw new TransportError('unsupported', 'The engine clipboard carries text only');
+  }
+
+  async writeClipboardImage(): Promise<void> {
+    throw new TransportError('unsupported', 'The engine clipboard carries text only');
+  }
+
+  async sendFile(): Promise<void> {
+    throw new TransportError('unsupported', 'The engine has no file transfer channel');
   }
 
   supports(feature: HostFeature): boolean {

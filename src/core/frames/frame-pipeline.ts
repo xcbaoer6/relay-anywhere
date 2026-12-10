@@ -1,6 +1,6 @@
 import type { FrameDecoder } from '../../ports/frame-decoder.js';
 import type { CursorMessage, FrameMessage } from '../protocol/nsl1.js';
-import { codecStringFromKeyframe } from '../protocol/h264.js';
+import { detectCodecFromKeyframe, type FrameCodecKind } from './codec.js';
 
 interface PendingFrame {
   generation: number;
@@ -17,7 +17,14 @@ export class FramePipeline {
   private timestamp = 0;
   private readonly pending = new Map<number, PendingFrame>();
 
-  readonly stats = { presented: 0, width: 0, height: 0 };
+  readonly stats: {
+    presented: number;
+    width: number;
+    height: number;
+    /** Codec of the live stream once the first keyframe identified it. */
+    codecKind: FrameCodecKind | null;
+    codecString: string | null;
+  } = { presented: 0, width: 0, height: 0, codecKind: null, codecString: null };
 
   constructor(
     private readonly decoder: FrameDecoder,
@@ -69,7 +76,11 @@ export class FramePipeline {
     }
     try {
       if (!this.configured) {
-        this.decoder.configure(codecStringFromKeyframe(frame.data), frame.width, frame.height);
+        const detected = detectCodecFromKeyframe(frame.data);
+        if (!detected) throw new Error('Keyframe carries no recognisable codec');
+        this.decoder.configure(detected.codec, frame.width, frame.height);
+        this.stats.codecKind = detected.kind;
+        this.stats.codecString = detected.codec;
         this.configured = true;
       }
       if (!this.decoder.decode(frame.data, frame.keyframe, timestamp)) this.discardDecoderState();

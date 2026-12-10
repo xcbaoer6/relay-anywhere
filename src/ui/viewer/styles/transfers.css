@@ -1,0 +1,124 @@
+/* File transfer (drop zone + queue panel) and clipboard images. */
+
+.drop-zone {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  pointer-events: none;
+}
+.drop-zone[hidden] {
+  display: none;
+}
+.drop-zone__box {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 28px 36px;
+  border: 2px dashed var(--accent);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 700;
+  font-size: var(--fs-md);
+}
+.drop-zone__box .i {
+  width: 28px;
+  height: 28px;
+}
+
+.files-panel {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 45;
+  width: min(340px, calc(100vw - 24px));
+  max-height: 46vh;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+.files-panel[hidden] {
+  display: none;
+}
+.files-panel__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  font-size: var(--fs-sm);
+  margin-bottom: 6px;
+}
+.files-panel__head span {
+  margin-right: auto;
+}
+.files-panel__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.files-panel__note {
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+.file-row {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: var(--fs-sm);
+}
+.file-row__name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.file-row__state {
+  color: var(--text-2);
+}
+.file-row__bar {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: var(--pill);
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+.file-row__bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.clip-image {
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+.clip-image__head {
+  font-weight: 700;
+  font-size: var(--fs-sm);
+  margin-bottom: 6px;
+}
+.clip-image__preview {
+  display: block;
+  max-width: 100%;
+  max-height: 180px;
+  margin: 8px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+}
+.clip-image__preview[hidden] {
+  display: none;
+}
+.clip-image .row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
