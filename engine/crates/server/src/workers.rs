@@ -36,15 +36,53 @@ impl InputHandle {
     }
 }
 
+/// Whether an input record must force the next capture through the
+/// static-picture skip. Keys, clicks, wheel and text change the
+/// picture in ways the change detector might sample-miss, so they
+/// force a frame. A pure pointer move does not: the cursor travels
+/// on its own channel, and forcing an encode per move event would
+/// defeat the static skip exactly while the pointer glides over a
+/// still desktop. (A drag changes pixels, which the detector sees.)
+fn forces_frame(record: &InputRecord) -> bool {
+    !matches!(record, InputRecord::PointerMove { .. })
+}
+
+/// Announces codec switches exactly once. The encode worker applies
+/// a switch asynchronously, so desired != active can hold for many
+/// capture turns; bumping the generation on every turn would make
+/// viewers reconfigure repeatedly for one switch.
+struct CodecSwitchAnnouncer {
+    announced: Codec,
+}
+
+impl CodecSwitchAnnouncer {
+    fn new(current: Codec) -> CodecSwitchAnnouncer {
+        CodecSwitchAnnouncer { announced: current }
+    }
+
+    /// True once per switch initiation.
+    fn observe(&mut self, desired: Codec) -> bool {
+        if desired == self.announced {
+            return false;
+        }
+        self.announced = desired;
+        true
+    }
+}
+
 pub fn spawn_input(state: SharedState, mut sink: Box<dyn InputSink>) -> InputHandle {
     let (tx, rx) = mpsc::channel::<(InputRecord, Option<tokio::sync::oneshot::Sender<u8>>)>();
     std::thread::spawn(move || {
         while let Ok((record, reply)) = rx.recv() {
-            state.input_dirty.store(true, Ordering::Relaxed);
             let status = match sink.apply(&record) {
                 Ok(status) => status,
                 Err(_) => 1,
             };
+            // After apply, so the forced frame shows the input's
+            // effect rather than racing ahead of it.
+            if forces_frame(&record) {
+                state.input_dirty.store(true, Ordering::Relaxed);
+            }
             state.metrics_inputs.fetch_add(1, Ordering::Relaxed);
             if let Some(reply) = reply {
                 let _ = reply.send(status);
@@ -74,6 +112,7 @@ pub fn spawn_capture(
         let mut detector = ChangeDetector::new();
         let mut last_sent = Instant::now() - Duration::from_secs(2);
         let mut last_cursor_serial: Option<u32> = None;
+        let mut codec_switch = CodecSwitchAnnouncer::new(codec);
         let mut last_cursor_pos: Option<(i32, i32)> = None;
         {
             let mut backend = state.backend.lock().unwrap();
@@ -134,8 +173,10 @@ pub fn spawn_capture(
             }
             // Codec negotiation: the encode worker performs the
             // switch; a new generation tells viewers to reconfigure.
+            // Announced once per switch, not once per capture turn
+            // while the encode worker catches up.
             let desired = *state.codec_desired.lock().unwrap();
-            if *state.codec_active.lock().unwrap() != desired {
+            if codec_switch.observe(desired) {
                 let (w, h) = capturer.geometry();
                 state.bump_generation(w, h);
                 detector.reset();
@@ -253,3 +294,7 @@ pub fn spawn_audio(state: SharedState, mut source: Box<dyn AudioSource>) {
         }
     });
 }
+
+#[cfg(test)]
+#[path = "workers_tests.rs"]
+mod tests;

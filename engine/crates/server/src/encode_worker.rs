@@ -155,6 +155,16 @@ pub fn spawn_encode(
                 );
             }
             Err(e) => {
+                // Keep /capabilities truthful even while the encoder
+                // is failing — in particular after a hardware
+                // backend was abandoned for software.
+                let level = state.adapt.lock().unwrap().level();
+                *state.encoder_facts.lock().unwrap() = (
+                    encoder.backend_name(),
+                    desired.rate.target_bps,
+                    desired.fps,
+                    level,
+                );
                 eprintln!("relay-engine: encoder error: {}", e.message);
                 std::thread::sleep(Duration::from_millis(200));
             }
