@@ -49,6 +49,10 @@ impl Capturer for FullscreenCapturer {
         self.disp.grab(self.disp.root, 0, 0, self.width, self.height)
     }
 
+    fn cursor(&mut self) -> Option<relay_engine_ports::CursorState> {
+        self.disp.cursor_state()
+    }
+
     fn backend_name(&self) -> &'static str {
         "x11"
     }

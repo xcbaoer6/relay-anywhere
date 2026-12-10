@@ -170,6 +170,26 @@ pub enum CaptureTarget {
 
 /// A capturer produces raw frames of its target. One capturer owns one
 /// connection to its display server; it is used from a single thread.
+/// Cursor shape pixels: non-premultiplied RGBA, width*height*4.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CursorShape {
+    pub width: u32,
+    pub height: u32,
+    pub hot_x: u32,
+    pub hot_y: u32,
+    pub rgba: Vec<u8>,
+}
+
+/// Pointer shape + root-space position. `serial` changes whenever
+/// the shape does, so callers publish shape only on serial change.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CursorState {
+    pub x: i32,
+    pub y: i32,
+    pub serial: u32,
+    pub shape: CursorShape,
+}
+
 pub trait Capturer: Send {
     /// Current target geometry in pixels.
     fn geometry(&self) -> (u32, u32);
@@ -179,6 +199,11 @@ pub trait Capturer: Send {
     /// Human-readable backend name for the capabilities document
     /// (for example "x11", "x11-window-composite", "x11-virtual").
     fn backend_name(&self) -> &'static str;
+    /// Current cursor shape + position, when the backend can report
+    /// it. Frames carry no cursor; this is the out-of-band channel.
+    fn cursor(&mut self) -> Option<CursorState> {
+        None
+    }
 }
 
 /// An encoder turns raw frames into access units of one codec.

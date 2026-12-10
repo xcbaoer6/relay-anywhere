@@ -118,6 +118,10 @@ impl Capturer for WindowCapturer {
         }
     }
 
+    fn cursor(&mut self) -> Option<relay_engine_ports::CursorState> {
+        self.disp.cursor_state()
+    }
+
     fn backend_name(&self) -> &'static str {
         if self.composite {
             "x11-window-composite"

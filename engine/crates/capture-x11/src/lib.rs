@@ -9,6 +9,7 @@
 //!   session is fully isolated from the host's real display.
 
 mod connection;
+mod cursor;
 mod fullscreen;
 mod virtual_display;
 mod window;
