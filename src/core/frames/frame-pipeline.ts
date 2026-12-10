@@ -7,6 +7,9 @@ interface PendingFrame {
   sequence: number;
   receivedAt: number;
   done: boolean;
+  /** Dropped without decoding: its ack carries no wait, so it
+   *  cannot dilute the engine's decoder-pressure signal. */
+  dropped: boolean;
 }
 
 /** Shortest gap between keyframe requests. A request can be lost
@@ -41,7 +44,7 @@ export class FramePipeline {
     private readonly acknowledge: (
       generation: number,
       sequence: number,
-      waitMicros: number,
+      waitMicros: number | undefined,
     ) => void,
     private readonly onPresent: () => void,
     private readonly onKeyframeNeeded: () => void,
@@ -64,7 +67,8 @@ export class FramePipeline {
 
   handleFrame(frame: FrameMessage): void {
     if (frame.generation < this.generation) {
-      this.acknowledge(frame.generation, frame.sequence, 0);
+      // Stale generation, never decoded: ack without a wait.
+      this.acknowledge(frame.generation, frame.sequence, undefined);
       return;
     }
     if (
@@ -85,11 +89,13 @@ export class FramePipeline {
       sequence: frame.sequence,
       receivedAt: performance.now(),
       done: false,
+      dropped: false,
     });
     if (!frame.keyframe && (this.awaitingKeyframe || !this.configured)) {
-      // Dropped frames still settle, so their acks go out in order
-      // with an honest wait instead of breaking the ack chain.
-      this.settle(timestamp);
+      // Dropped frames still settle so their acks go out in order,
+      // but without a wait: they never decoded, and a near-zero
+      // wait would read as decoder headroom at the engine.
+      this.settle(timestamp, true);
       this.requestKeyframe();
       return;
     }
@@ -115,7 +121,7 @@ export class FramePipeline {
         // Queue full. Keep the decoder and its queued frames; drop
         // deltas until a fresh keyframe re-anchors the chain.
         this.awaitingKeyframe = true;
-        this.settle(timestamp);
+        this.settle(timestamp, true);
         this.requestKeyframe();
       }
     } catch {
@@ -150,7 +156,10 @@ export class FramePipeline {
     this.configured = false;
     this.awaitingKeyframe = false;
     this.decoder.reset();
-    for (const frame of this.pending.values()) frame.done = true;
+    for (const frame of this.pending.values()) {
+      if (!frame.done) frame.dropped = true;
+      frame.done = true;
+    }
     this.flushAcks();
   }
 
@@ -161,10 +170,11 @@ export class FramePipeline {
     this.onKeyframeNeeded();
   }
 
-  private settle(timestamp: number): boolean {
+  private settle(timestamp: number, dropped = false): boolean {
     const frame = this.pending.get(timestamp);
     if (!frame) return false;
     frame.done = true;
+    if (dropped) frame.dropped = true;
     this.flushAcks();
     return true;
   }
@@ -176,7 +186,7 @@ export class FramePipeline {
       this.acknowledge(
         frame.generation,
         frame.sequence,
-        (performance.now() - frame.receivedAt) * 1000,
+        frame.dropped ? undefined : (performance.now() - frame.receivedAt) * 1000,
       );
     }
   }

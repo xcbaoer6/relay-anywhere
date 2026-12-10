@@ -101,7 +101,7 @@ export class ScreenRelayHost implements HostTransport, GrantService, FileTransfe
         }
       });
     return {
-      sendAck(generation: number, sequence: number, waitMicros: number) {
+      sendAck(generation: number, sequence: number, waitMicros?: number) {
         inner?.sendAck(generation, sequence, waitMicros);
       },
       sendKeyframeRequest: () => {

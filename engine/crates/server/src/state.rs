@@ -7,6 +7,7 @@
 //! never leaks a usable credential.
 
 use crate::adapt::AdaptController;
+use crate::keyframe_gate::KeyframeGate;
 use relay_engine_ports::Codec;
 use relay_engine_protocol::ServerMessage;
 use sha2::{Digest, Sha256};
@@ -53,9 +54,10 @@ pub struct State {
     /// Latest cursor shape message, sent to viewers on join so the
     /// local CSS cursor is right from the first hover.
     pub latest_cursor_shape: Mutex<Option<Vec<u8>>>,
-    /// A viewer (or the send path, after dropping deltas) needs a
-    /// fresh keyframe; consumed by the encode worker.
-    pub keyframe_requested: AtomicBool,
+    /// Keyframe requests from every source, coalesced and
+    /// throttled (a keyframe restarts ffmpeg); consumed by the
+    /// encode worker. See keyframe_gate.
+    pub keyframe_gate: Mutex<KeyframeGate>,
     /// Input was injected since the last encoded frame; forces the
     /// next capture through the static-picture skip.
     pub input_dirty: AtomicBool,
@@ -130,7 +132,7 @@ impl State {
             notices,
             cursor,
             latest_cursor_shape: Mutex::new(None),
-            keyframe_requested: AtomicBool::new(false),
+            keyframe_gate: Mutex::new(KeyframeGate::new()),
             input_dirty: AtomicBool::new(false),
             encoder_facts: Mutex::new(("libx264", 0, 0, 0)),
             adapt: Mutex::new(AdaptController::new()),
@@ -203,9 +205,21 @@ impl State {
     }
 
     pub fn request_keyframe(&self) {
-        self.keyframe_requested.store(true, Ordering::Relaxed);
+        self.keyframe_gate.lock().unwrap().request();
         // A keyframe is only useful with a fresh picture behind it.
         self.input_dirty.store(true, Ordering::Relaxed);
+    }
+
+    /// True when a keyframe request is pending and the throttle
+    /// interval has elapsed (capture forces a frame then).
+    pub fn keyframe_due(&self) -> bool {
+        self.keyframe_gate.lock().unwrap().due(self.adapt_now_ms())
+    }
+
+    /// Consume the pending keyframe request if due. Encode worker
+    /// only; true means restart the encoder for a keyframe now.
+    pub fn take_keyframe_request(&self) -> bool {
+        self.keyframe_gate.lock().unwrap().take(self.adapt_now_ms())
     }
 
     pub fn publish_clipboard_notice(&self) {

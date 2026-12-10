@@ -141,7 +141,7 @@ pub fn spawn_encode(
             encoder.reconfigure(desired);
             *state.codec_active.lock().unwrap() = codec;
         }
-        if state.keyframe_requested.swap(false, Ordering::Relaxed) {
+        if state.take_keyframe_request() {
             encoder.request_keyframe();
         }
         match encoder.submit(&frame) {

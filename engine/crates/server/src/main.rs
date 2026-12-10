@@ -12,6 +12,7 @@ mod config;
 mod encode_worker;
 mod files_channel;
 mod http;
+mod keyframe_gate;
 mod media;
 mod png;
 mod request;

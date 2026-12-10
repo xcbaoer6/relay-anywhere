@@ -197,7 +197,7 @@ pub fn spawn_capture(
                     // re-encoded. A 1 Hz heartbeat, fresh input, or a
                     // keyframe request always goes through.
                     let forced = state.input_dirty.swap(false, Ordering::Relaxed)
-                        || state.keyframe_requested.load(Ordering::Relaxed)
+                        || state.keyframe_due()
                         || last_sent.elapsed() >= Duration::from_secs(1);
                     if forced || detector.changed(&frame) {
                         if forced {

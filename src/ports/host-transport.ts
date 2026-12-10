@@ -73,7 +73,10 @@ export interface StreamEvents {
 }
 
 export interface StreamHandle {
-  sendAck(generation: number, sequence: number, waitMicros: number): void;
+  /** Acknowledge a frame. `waitMicros` is the receive-to-present
+   *  wait for frames that actually decoded; dropped frames omit it,
+   *  so the engine never mistakes a drop for decoder headroom. */
+  sendAck(generation: number, sequence: number, waitMicros?: number): void;
   /** Ask the engine for a fresh keyframe. Adapters for engines without
    *  the keyframe-request extension drop this silently. */
   sendKeyframeRequest(): void;
