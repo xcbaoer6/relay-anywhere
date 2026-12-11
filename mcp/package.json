@@ -15,9 +15,9 @@
   },
   "description": "MCP gateway for relay-anywhere: lets an AI agent operate a screen-relay desktop through agent-desktop semantics with screen-relay pixel fallback, under the relay token and single-controller rules.",
   "devDependencies": {
-    "@types/node": "22.0.0",
+    "@types/node": "22.20.7",
     "@types/pngjs": "6.0.5",
-    "typescript": "5.7.0"
+    "typescript": "5.9.3"
   },
   "engines": {
     "node": ">=22"
@@ -29,5 +29,5 @@
     "start": "node dist/server.js"
   },
   "type": "module",
-  "version": "1.1.2"
+  "version": "1.1.3"
 }

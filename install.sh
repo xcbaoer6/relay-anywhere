@@ -6,9 +6,6 @@
 #   - screen-relay      (desktop session + watch/control engine)
 #   - agent-desktop     (accessibility-tree semantic control)
 #   - relay-anywhere MCP bridge (this repo's mcp/ package, as a service)
-#   - the desktop browser (this repo's browser/ component: a browser
-#     with a pinned device identity and a persistent profile, opened
-#     inside the session with the `relay-browser` command)
 #   - the self-built engine (this repo's engine/ component): the
 #     default controlled-host engine. It is built, installed and
 #     started by this script, and new sessions point at it.
@@ -19,9 +16,9 @@
 # and prints the watch link, the MCP endpoint, the token and a
 # ready-to-paste agent configuration.
 #
-# Usage:  ./install.sh [--auto-update] [--no-browser] [--no-engine] [--channel <stable|beta>]
+# Usage:  ./install.sh [--auto-update] [--no-engine] [--channel <stable|beta>]
 #         ./install.sh --update [--auto]
-# --no-browser   Skip the desktop browser component.
+# --no-browser   Kept for compatibility; accepted and ignored.
 # --no-engine    Skip the self-built engine (engine/ component, Rust);
 #                sessions then use screen-relay, the fallback engine.
 # --with-engine  Kept for compatibility: the engine is installed by
@@ -74,7 +71,6 @@ INSTALL_DIR="${RELAY_INSTALL_DIR:-/opt/relay-anywhere}"
 ENGINE_DIR="$INSTALL_DIR/engine"
 BRIDGE_DIR="$INSTALL_DIR/mcp-bridge"
 STATE_DIR="$HOME/.relay-anywhere-mcp"
-BROWSER_HOME="${RELAY_BROWSER_HOME:-$HOME/.relay-anywhere/browser}"
 SERVICE_NAME="relay-mcp-bridge"
 
 say()  { printf '\n== %s ==\n' "$*"; }
@@ -84,7 +80,6 @@ die()  { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 MODE="install"
 AUTO_UPDATE=0
 UPDATE_AUTO=0
-BROWSER=1
 ENGINE=1
 ENGINE_ADDR="127.0.0.1:8091"
 CHANNEL=""
@@ -93,7 +88,7 @@ while [ $# -gt 0 ]; do
     --update) MODE="update" ;;
     --auto-update) AUTO_UPDATE=1 ;;
     --auto) UPDATE_AUTO=1 ;;
-    --no-browser) BROWSER=0 ;;
+    --no-browser) : ;;
     --with-engine) ENGINE=1 ;;
     --no-engine) ENGINE=0 ;;
     --channel) shift; [ $# -gt 0 ] || die "--channel needs a value (stable or beta)"; CHANNEL="$1" ;;
@@ -370,32 +365,6 @@ else
     > "$STATE_DIR/bridge.log" 2>&1 &
 fi
 
-# ------------------------------------------------------- Desktop browser
-if [ "$BROWSER" -eq 1 ]; then
-  say "Installing the desktop browser"
-  BROWSER_DIR="$INSTALL_DIR/browser"
-  $SUDO mkdir -p "$BROWSER_DIR"
-  $SUDO tar -cf - -C "$SRC_DIR/browser" --exclude=__pycache__ . | $SUDO tar -xf - -C "$BROWSER_DIR"
-  $SUDO chmod +x "$BROWSER_DIR/relay-browser.sh"
-  command -v python3 >/dev/null 2>&1 \
-    || die "python3 not found (the desktop browser needs python3 >= 3.10; rerun with --no-browser to skip it)"
-  mkdir -p "$BROWSER_HOME"
-  if [ ! -x "$BROWSER_HOME/venv/bin/python" ]; then
-    python3 -m venv "$BROWSER_HOME/venv" \
-      || die "python3 -m venv failed (install the python3-venv package, or rerun with --no-browser)"
-  fi
-  "$BROWSER_HOME/venv/bin/pip" install --quiet --upgrade pip
-  "$BROWSER_HOME/venv/bin/pip" install --quiet -r "$BROWSER_DIR/requirements.txt"
-  # Browser build download; fetch is idempotent and skips when present.
-  "$BROWSER_HOME/venv/bin/python" -m camoufox fetch
-  # Pin the device identity now, so the first session already presents it.
-  "$BROWSER_HOME/venv/bin/python" "$BROWSER_DIR/identity.py" "$BROWSER_HOME" >/dev/null
-  $SUDO ln -sf "$BROWSER_DIR/relay-browser.sh" "$GLOBAL_BIN_DIR/relay-browser"
-  info "desktop browser: relay-browser (identity pinned in $BROWSER_HOME)"
-else
-  info "desktop browser skipped (--no-browser)"
-fi
-
 # ------------------------------------------------- Self-built engine
 # The default controlled-host engine: builds the engine/ workspace,
 # installs the daemon beside the other components, provisions its
@@ -528,12 +497,6 @@ printf '%s' "$SESSION_JSON" | grep -q '"running":true' \
   || die "desktop session is not running"
 info "desktop session: running"
 
-if [ "$BROWSER" -eq 1 ]; then
-  [ -f "$BROWSER_HOME/identity.json" ] \
-    && info "desktop browser: identity pinned" \
-    || info "desktop browser: identity will be pinned on first launch"
-fi
-
 if [ "$ENGINE" -eq 1 ]; then
   curl -fsS "http://${ENGINE_ADDR}/health" >/dev/null 2>&1 \
     && info "self-built engine: running at $ENGINE_ADDR (the default for new sessions)" \
@@ -570,9 +533,6 @@ cat <<EOF
  The token is the only credential for the MCP endpoint. Anyone who
  has it can operate this desktop through an agent. Do not expose the
  port publicly without a tunnel or reverse proxy you control.
-
- Desktop browser (pinned device identity, persistent profile):
-   relay-browser
 
  If relay-anywhere works well for you, a star on the repository
  helps other people find it:

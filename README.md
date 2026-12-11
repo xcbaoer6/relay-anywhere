@@ -247,14 +247,14 @@ so nothing is degraded either way.
 
 ## Status
 
-**v1.1.2 is released.** Watching video on the remote desktop stays
+**v1.1.3 is released.** Fresh installs work again — a few pinned dependency versions that did not exist are fixed, so installing from scratch no longer gets stuck. Watching video on the remote desktop stays
 smooth now — no more frame-by-frame stutter. You can see your agent's
 pointer while it works; weak networks stay responsive and the picture
 stays clear; a still desktop costs the machine almost nothing;
 watching on iPhone Safari works. Your agent now clicks web pages and
 canvas games by numbered element lists instead of guessing from
 screenshots. See the
-[v1.1.2 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v1.1.2).
+[v1.1.3 release notes](https://github.com/xcbaoer6/relay-anywhere/releases/tag/v1.1.3).
 
 ## Relationship to screen-relay
 
