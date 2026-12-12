@@ -1,5 +1,7 @@
 # relay-anywhere
 
+[![relay-anywhere on Product Hunt](https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1356858&theme=neutral)](https://www.producthunt.com/products/relay-anywhere?embed=true&utm_source=badge-featured&utm_medium=badge&utm_campaign=badge-relay-anywhere)
+
 [English](README.md) | 简体中文
 
 **把你的服务器变成一台电视——你和你的 agent，坐在同一张沙发上看。**
