@@ -19,3 +19,15 @@
     overflow: auto;
   }
 }
+@media (pointer: coarse) {
+  @container v (max-height: 480px) and (aspect-ratio > 1/1) {
+    .viewer[data-rotate='true']:not([data-state='control']) .deck {
+      display: none;
+    }
+    .viewer[data-rotate='true'] .deck .kd-card.kd-card--float {
+      right: calc(max(20cqi, 184px) + 12px);
+      max-width: calc(100cqi - max(20cqi, 184px) - 24px);
+      max-height: calc(100cqh - 24px);
+    }
+  }
+}

@@ -13,6 +13,7 @@ import {
   isPointInsideRect,
   MAX_ZOOM,
   MIN_ZOOM,
+  screenDeltaToLocal,
   zoomPanAroundPoint,
   type ViewportSizes,
 } from '../../core/input/stage-viewport.js';
@@ -57,6 +58,7 @@ export class ViewerStage extends HTMLElement {
   readonly canvas = document.createElement('canvas');
   private readonly cursor = new StageCursor(this.canvas);
   private inputEnabled = false;
+  private rotate90 = false;
 
   get canInput(): boolean {
     return this.inputEnabled;
@@ -65,6 +67,16 @@ export class ViewerStage extends HTMLElement {
   set canInput(on: boolean) {
     this.inputEnabled = on;
     this.cursor.setEnabled(on);
+  }
+
+  get rotated90(): boolean {
+    return this.rotate90;
+  }
+
+  set rotated90(on: boolean) {
+    if (this.rotate90 === on) return;
+    this.rotate90 = on;
+    if (this.panning) this.endPan();
   }
 
   /** Current local viewport zoom factor (1..4). */
@@ -88,7 +100,7 @@ export class ViewerStage extends HTMLElement {
   private twoFingerMode: 'none' | 'classify' | 'scroll' | 'pinch' = 'none';
   private pinchStart = { dist: 0, midX: 0, midY: 0 };
   private pinchPrev = { dist: 0, midX: 0, midY: 0 };
-  private scrollMidY = 0;
+  private scrollMid = { x: 0, y: 0 };
   private pendingTouch: {
     id: number;
     startX: number;
@@ -180,6 +192,7 @@ export class ViewerStage extends HTMLElement {
       event.clientY,
       this.canvas.getBoundingClientRect(),
       clampToEdge,
+      this.rotate90,
     );
   }
 
@@ -481,7 +494,7 @@ export class ViewerStage extends HTMLElement {
       }
       if (midDelta >= SCROLL_SLOP_PX && distDelta < midDelta * 0.5) {
         this.twoFingerMode = 'scroll';
-        this.scrollMidY = this.pinchStart.midY;
+        this.scrollMid = { x: this.pinchStart.midX, y: this.pinchStart.midY };
         this.touchScrollAcc.reset();
         this.feedScroll();
       }
@@ -600,8 +613,9 @@ export class ViewerStage extends HTMLElement {
   }
 
   private updatePan(x: number, y: number): void {
-    const rawX = this.panBase.x + (x - this.panStart.x);
-    const rawY = this.panBase.y + (y - this.panStart.y);
+    const delta = screenDeltaToLocal(x - this.panStart.x, y - this.panStart.y, this.rotate90);
+    const rawX = this.panBase.x + delta.x;
+    const rawY = this.panBase.y + delta.y;
     const sizes = this.viewportSizes();
     if (this.zoom > MIN_ZOOM && sizes) {
       this.panOffset = clampPan(
@@ -680,6 +694,7 @@ export class ViewerStage extends HTMLElement {
       dy,
       box,
       sizes,
+      this.rotate90,
     );
     this.zoom = next.zoom;
     this.panOffset = { x: next.panX, y: next.panY };
@@ -861,7 +876,7 @@ export class ViewerStage extends HTMLElement {
     const metrics = this.twoFingerMetrics();
     this.pinchStart = metrics;
     this.pinchPrev = metrics;
-    this.scrollMidY = metrics.midY;
+    this.scrollMid = { x: metrics.midX, y: metrics.midY };
     this.touchScrollAcc.reset();
     this.twoFingerMode = this.zoom > MIN_ZOOM || !this.canInput ? 'pinch' : 'classify';
   }
@@ -897,8 +912,13 @@ export class ViewerStage extends HTMLElement {
   /** Fingers sliding up scroll the remote view down (natural scrolling). */
   private feedScroll(): void {
     const mid = this.midpoint();
-    const steps = this.touchScrollAcc.add(-(mid.y - this.scrollMidY));
-    this.scrollMidY = mid.y;
+    const localDelta = screenDeltaToLocal(
+      mid.x - this.scrollMid.x,
+      mid.y - this.scrollMid.y,
+      this.rotate90,
+    );
+    const steps = this.touchScrollAcc.add(-localDelta.y);
+    this.scrollMid = mid;
     if (steps === 0) return;
     const pos = this.coords({ clientX: mid.x, clientY: mid.y }, true);
     if (!pos) return;

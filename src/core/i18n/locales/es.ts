@@ -312,8 +312,6 @@ const dictionary: Dictionary = {
   '退出全屏': 'Salir de pantalla completa',
   '横屏': 'Horizontal',
   '退出横屏': 'Desbloquear orientación',
-  '当前浏览器不支持自动横屏，请直接横握手机':
-    'Este navegador no admite el giro automático; gira el teléfono manualmente',
   '缩小': 'Alejar',
   '放大': 'Acercar',
   '复位': 'Restablecer',

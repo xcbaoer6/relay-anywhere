@@ -315,8 +315,6 @@ const dictionary: Dictionary = {
   '退出全屏': 'Exit fullscreen',
   '横屏': 'Landscape',
   '退出横屏': 'Unlock orientation',
-  '当前浏览器不支持自动横屏，请直接横握手机':
-    'Auto-landscape is unavailable in this browser — rotate your phone manually.',
   '缩小': 'Zoom out',
   '放大': 'Zoom in',
   '复位': 'Reset',

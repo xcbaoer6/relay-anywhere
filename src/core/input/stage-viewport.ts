@@ -4,6 +4,7 @@
 
 export const MIN_ZOOM = 1;
 export const MAX_ZOOM = 4;
+export const LANDSCAPE_CHECK_MS = 300;
 
 export interface RectLike {
   left: number;
@@ -43,20 +44,47 @@ export function isPointInsideRect(clientX: number, clientY: number, box: RectLik
   );
 }
 
+/** Whether the screen orientation or viewport dimensions are currently landscape. */
+export function isLandscapeOrientation(
+  orientationType?: string | null,
+  viewportWidth?: number,
+  viewportHeight?: number,
+): boolean {
+  if (orientationType) {
+    if (orientationType.startsWith('landscape')) return true;
+    if (orientationType.startsWith('portrait')) return false;
+  }
+  if (typeof viewportWidth === 'number' && typeof viewportHeight === 'number') {
+    return viewportWidth > viewportHeight;
+  }
+  return false;
+}
+
 /** Map viewport pointer coordinates into normalized 0..1 remote frame
- *  coordinates using the transformed canvas box. Returns null when the
- *  box is empty or (unless `clamp` is true) when the point is outside. */
+ *  coordinates using the transformed canvas box (and optional 90deg CW
+ *  CSS rotation). Returns null when the box is empty or (unless `clamp`
+ *  is true) when the point is outside. */
 export function clientToStageCoords(
   clientX: number,
   clientY: number,
   box: RectLike,
   clampToEdge = false,
+  rotated90 = false,
 ): { x: number; y: number } | null {
   if (box.width <= 0 || box.height <= 0) return null;
-  const x = (clientX - box.left) / box.width;
-  const y = (clientY - box.top) / box.height;
+  const x = rotated90 ? (clientY - box.top) / box.height : (clientX - box.left) / box.width;
+  const y = rotated90 ? (box.right - clientX) / box.width : (clientY - box.top) / box.height;
   if (!clampToEdge && (x < 0 || x > 1 || y < 0 || y > 1)) return null;
   return { x: clamp(x, 0, 1), y: clamp(y, 0, 1) };
+}
+
+/** Project a viewport-space delta into local frame coordinates under optional 90deg CW rotation. */
+export function screenDeltaToLocal(
+  dx: number,
+  dy: number,
+  rotated90 = false,
+): { x: number; y: number } {
+  return rotated90 ? { x: dy, y: -dx } : { x: dx, y: dy };
 }
 
 /** Clamp zoomed pan offsets so the picture stays inside the stage
@@ -99,16 +127,17 @@ export function zoomPanAroundPoint(
   panDeltaScreenY: number,
   canvasBox: RectLike,
   sizes: ViewportSizes,
+  rotated90 = false,
 ): ViewportZoomState {
   const nextZoom = clamp(targetZoom, MIN_ZOOM, MAX_ZOOM);
   if (nextZoom <= MIN_ZOOM) return { zoom: MIN_ZOOM, panX: 0, panY: 0 };
   const curCx = canvasBox.left + canvasBox.width / 2;
   const curCy = canvasBox.top + canvasBox.height / 2;
-  const offsetX = pointClientX - curCx;
-  const offsetY = pointClientY - curCy;
+  const localOffset = screenDeltaToLocal(pointClientX - curCx, pointClientY - curCy, rotated90);
+  const localPanDelta = screenDeltaToLocal(panDeltaScreenX, panDeltaScreenY, rotated90);
   const ratio = nextZoom / state.zoom;
-  const rawX = state.panX + offsetX * (1 - ratio) + panDeltaScreenX;
-  const rawY = state.panY + offsetY * (1 - ratio) + panDeltaScreenY;
+  const rawX = state.panX + localOffset.x * (1 - ratio) + localPanDelta.x;
+  const rawY = state.panY + localOffset.y * (1 - ratio) + localPanDelta.y;
   const clamped = clampPan(
     rawX,
     rawY,
@@ -127,11 +156,13 @@ export function panByScreenDelta(
   deltaScreenX: number,
   deltaScreenY: number,
   sizes: ViewportSizes,
+  rotated90 = false,
 ): ViewportZoomState {
   if (state.zoom <= MIN_ZOOM) return { zoom: MIN_ZOOM, panX: 0, panY: 0 };
+  const localDelta = screenDeltaToLocal(deltaScreenX, deltaScreenY, rotated90);
   const clamped = clampPan(
-    state.panX + deltaScreenX,
-    state.panY + deltaScreenY,
+    state.panX + localDelta.x,
+    state.panY + localDelta.y,
     state.zoom,
     sizes.baseWidth,
     sizes.baseHeight,

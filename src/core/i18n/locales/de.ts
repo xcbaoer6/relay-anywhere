@@ -312,8 +312,6 @@ const dictionary: Dictionary = {
   '退出全屏': 'Vollbild beenden',
   '横屏': 'Querformat',
   '退出横屏': 'Ausrichtung entsperren',
-  '当前浏览器不支持自动横屏，请直接横握手机':
-    'Automatisches Querformat wird nicht unterstützt — bitte das Gerät drehen',
   '缩小': 'Verkleinern',
   '放大': 'Vergrößern',
   '复位': 'Zurücksetzen',

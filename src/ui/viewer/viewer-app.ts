@@ -121,8 +121,14 @@ export class ViewerApp extends HTMLElement {
       this.viewer,
       find<HTMLButtonElement>(this, '[data-view-action=fullscreen]'),
       find<HTMLButtonElement>(this, '[data-view-action=landscape]'),
-      find(this, '[data-orientation-feedback]'),
-      () => this.stage.resetView(),
+      () => {
+        this.stage.resetView();
+        this.syncLayoutMode();
+      },
+      (rotated) => {
+        this.stage.rotated90 = rotated;
+        this.syncLayoutMode();
+      },
     );
     this.i18n = deps.i18n;
     bindLanguageMenu(find(this, '[data-lang-menu]'), deps.i18n, () => {
@@ -452,8 +458,8 @@ export class ViewerApp extends HTMLElement {
    * dimensions stand in for the container's) and report it. */
   private syncLayoutMode(): void {
     const coarse = window.matchMedia('(pointer: coarse)').matches;
-    const width = window.innerWidth;
-    const height = window.innerHeight;
+    const width = this.viewer.clientWidth || window.innerWidth;
+    const height = this.viewer.clientHeight || window.innerHeight;
     const mode = !coarse
       ? 'overlay'
       : width <= 767 && height >= width
@@ -461,7 +467,7 @@ export class ViewerApp extends HTMLElement {
         : height <= 480 && width > height
           ? 'landscape'
           : 'overlay';
-    this.keyLayer.setLayoutMode(mode);
+    this.keyLayer?.setLayoutMode(mode);
   }
 
   private releaseInput(): void {
