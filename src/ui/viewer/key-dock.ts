@@ -3,7 +3,8 @@
 // shortcuts, keyboard). It is the key layer's only permanent footprint;
 // each category except the keyboard pops its own card (see key-card).
 // Dragging the grip across the screen moves the dock to the other side.
-import { define } from '../shared/dom.js';
+import { clientToLocalPixels, screenDeltaToLocal } from '../../core/input/stage-viewport.js';
+import { define, isViewerRotated } from '../shared/dom.js';
 import { keyIcon } from './key-dock-icons.js';
 import type { KeyCategory } from './key-card-specs.js';
 
@@ -28,7 +29,8 @@ export class ViewerKeyDock extends HTMLElement {
   onSideChange: (() => void) | null = null;
 
   private side: 'left' | 'right' = 'right';
-  private drag: { pointerId: number; startX: number; moved: boolean } | null = null;
+  private drag: { pointerId: number; startX: number; startY: number; moved: boolean } | null =
+    null;
 
   connectedCallback(): void {
     this.innerHTML = `
@@ -81,11 +83,20 @@ export class ViewerKeyDock extends HTMLElement {
     grip.addEventListener('pointerdown', (event) => {
       event.preventDefault();
       grip.setPointerCapture(event.pointerId);
-      this.drag = { pointerId: event.pointerId, startX: event.clientX, moved: false };
+      this.drag = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        moved: false,
+      };
     });
     grip.addEventListener('pointermove', (event) => {
       if (!this.drag || event.pointerId !== this.drag.pointerId) return;
-      const dx = event.clientX - this.drag.startX;
+      const dx = screenDeltaToLocal(
+        event.clientX - this.drag.startX,
+        event.clientY - this.drag.startY,
+        isViewerRotated(this),
+      ).x;
       if (Math.abs(dx) > 6) this.drag.moved = true;
       if (this.drag.moved) {
         const limit = this.clientWidth * 2;
@@ -99,8 +110,11 @@ export class ViewerKeyDock extends HTMLElement {
       this.style.transform = '';
       if (!host) return;
       // Released on the opposite half of the stage: move the dock there.
+      const rotated = isViewerRotated(this);
       const rect = host.getBoundingClientRect();
-      const onLeftHalf = event.clientX - rect.left < rect.width / 2;
+      const local = clientToLocalPixels(event.clientX, event.clientY, rect, rotated);
+      const hostWidth = rotated ? rect.height : rect.width;
+      const onLeftHalf = local.x < hostWidth / 2;
       const next = onLeftHalf ? 'left' : 'right';
       if (next !== this.side) {
         this.side = next;

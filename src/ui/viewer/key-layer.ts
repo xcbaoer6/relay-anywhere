@@ -20,8 +20,9 @@ import {
   PAD_SCROLL_PX_PER_STEP,
   type TouchpadIntent,
 } from '../../core/input/touchpad.js';
+import { clientToLocalPixels } from '../../core/input/stage-viewport.js';
 import type { StickyState } from '../../core/input/sticky-modifiers.js';
-import { define } from '../shared/dom.js';
+import { define, isViewerRotated } from '../shared/dom.js';
 import { CARD_SPECS, shortcutCardSpec, type KeyCategory } from './key-card-specs.js';
 import { ViewerKeyCard } from './key-card.js';
 import { ViewerKeyDock } from './key-dock.js';
@@ -400,6 +401,7 @@ export class ViewerKeyLayer extends HTMLElement {
     if (!this.openCategory) return;
     const anchor = this.dock.anchorFor(this.openCategory);
     if (!anchor) return;
+    const rotated = isViewerRotated(this);
     const hostBox = this.getBoundingClientRect();
     const anchorBox = anchor.getBoundingClientRect();
     const cardBox = this.card.getBoundingClientRect();
@@ -407,8 +409,16 @@ export class ViewerKeyLayer extends HTMLElement {
     this.card.dataset.side = side;
     this.card.style.left = side === 'left' ? '74px' : 'auto';
     this.card.style.right = side === 'right' ? '74px' : 'auto';
-    const anchorCentre = hostBox.bottom - (anchorBox.top + anchorBox.height / 2);
-    const maxBottom = Math.max(8, hostBox.height - cardBox.height - 8);
+    const hostHeight = rotated ? hostBox.width : hostBox.height;
+    const cardHeight = rotated ? cardBox.width : cardBox.height;
+    const anchorCenterLocal = clientToLocalPixels(
+      anchorBox.left + anchorBox.width / 2,
+      anchorBox.top + anchorBox.height / 2,
+      hostBox,
+      rotated,
+    );
+    const anchorCentre = hostHeight - anchorCenterLocal.y;
+    const maxBottom = Math.max(8, hostHeight - cardHeight - 8);
     const bottom = Math.max(8, Math.min(anchorCentre - 46, maxBottom));
     this.card.style.bottom = `${bottom}px`;
     this.card.style.setProperty('--kd-tail-bottom', `${anchorCentre - bottom - 6}px`);

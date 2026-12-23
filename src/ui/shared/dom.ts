@@ -30,6 +30,12 @@ export function icon(name: string): string {
   return `<svg class="i" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 }
 
+/** Whether the viewer ancestor currently has CSS 90deg rotation active. */
+export function isViewerRotated(element: Element | null): boolean {
+  const viewer = element?.closest?.('.viewer') as HTMLElement | null | undefined;
+  return viewer?.dataset?.rotate === 'true';
+}
+
 export function bindTabs(root: HTMLElement): void {
   for (const group of all(root, '[role=tablist]')) {
     const tabs = all<HTMLButtonElement>(group, '[role=tab]');

@@ -202,7 +202,10 @@ export class ViewerApp extends HTMLElement {
       openKeyboard: () => this.controls.openTextPanel(),
       stageBox: () => {
         const rect = this.stageEl.getBoundingClientRect();
-        return { width: rect.width, height: rect.height };
+        return {
+          width: this.stageEl.clientWidth || rect.width,
+          height: this.stageEl.clientHeight || rect.height,
+        };
       },
     };
     this.syncLayoutMode();

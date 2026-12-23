@@ -8,8 +8,9 @@
 // fire on tap, mouse buttons report press/release phases (a hold is a
 // drag), shortcut keys reveal their combo on a 0.4 s hold instead of
 // firing, and confirm keys arm on the first tap and fire on the second.
+import { clientToLocalPixels } from '../../core/input/stage-viewport.js';
 import { TouchpadMachine, type TouchpadIntent } from '../../core/input/touchpad.js';
-import { define } from '../shared/dom.js';
+import { define, isViewerRotated } from '../shared/dom.js';
 import { keyIcon } from './key-dock-icons.js';
 import type { CardSpec, KeySpec } from './key-card-specs.js';
 
@@ -221,10 +222,14 @@ export class ViewerKeyCard extends HTMLElement {
     if (!tip) return;
     tip.textContent = text;
     tip.hidden = false;
+    const rotated = isViewerRotated(this);
     const cardBox = this.getBoundingClientRect();
     const box = anchor.getBoundingClientRect();
-    tip.style.left = `${box.left - cardBox.left + box.width / 2}px`;
-    tip.style.top = `${box.top - cardBox.top - 8}px`;
+    const anchorTopCenter = rotated
+      ? clientToLocalPixels(box.right, box.top + box.height / 2, cardBox, true)
+      : clientToLocalPixels(box.left + box.width / 2, box.top, cardBox, false);
+    tip.style.left = `${anchorTopCenter.x}px`;
+    tip.style.top = `${anchorTopCenter.y - 8}px`;
   }
 
   private clearTip(): void {
@@ -252,10 +257,13 @@ export class ViewerKeyCard extends HTMLElement {
       if (intent.type === 'fingers') this.updatePadHint(intent.count);
       this.onPadIntent?.(intent);
     };
-    const local = (event: PointerEvent) => {
-      const box = pad.getBoundingClientRect();
-      return { x: event.clientX - box.left, y: event.clientY - box.top };
-    };
+    const local = (event: PointerEvent) =>
+      clientToLocalPixels(
+        event.clientX,
+        event.clientY,
+        pad.getBoundingClientRect(),
+        isViewerRotated(this),
+      );
     pad.addEventListener('pointerdown', (event) => {
       event.preventDefault();
       pad.setPointerCapture(event.pointerId);
@@ -268,7 +276,10 @@ export class ViewerKeyCard extends HTMLElement {
       const svg = pad.querySelector('svg');
       if (svg) {
         const box = pad.getBoundingClientRect();
-        svg.setAttribute('viewBox', `0 0 ${box.width} ${box.height}`);
+        const rotated = isViewerRotated(this);
+        const w = rotated ? box.height : box.width;
+        const h = rotated ? box.width : box.height;
+        svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
       }
       machine.pointerDown(event.pointerId, point.x, point.y, performance.now());
       this.drawPad();

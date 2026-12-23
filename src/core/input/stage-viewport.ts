@@ -87,6 +87,19 @@ export function screenDeltaToLocal(
   return rotated90 ? { x: dy, y: -dx } : { x: dx, y: dy };
 }
 
+/** Convert viewport pointer coordinates into local CSS pixel coordinates
+ *  inside `box`, accounting for optional 90deg CW CSS rotation. */
+export function clientToLocalPixels(
+  clientX: number,
+  clientY: number,
+  box: RectLike,
+  rotated90 = false,
+): { x: number; y: number } {
+  return rotated90
+    ? { x: clientY - box.top, y: box.right - clientX }
+    : { x: clientX - box.left, y: clientY - box.top };
+}
+
 /** Clamp zoomed pan offsets so the picture stays inside the stage
  *  viewport without drifting into empty margin. */
 export function clampPan(

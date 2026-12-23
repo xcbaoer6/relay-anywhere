@@ -9,7 +9,8 @@
 // nothing is persisted across visits). A press that moves past the
 // slop is a drag and never counts as a tap; a press released inside
 // the slop is a tap, and keyboard activation counts as a tap too.
-import { define } from '../shared/dom.js';
+import { clientToLocalPixels, screenDeltaToLocal } from '../../core/input/stage-viewport.js';
+import { define, isViewerRotated } from '../shared/dom.js';
 
 /** Press movement (CSS px) beyond which the press is a drag. */
 const DRAG_SLOP_PX = 6;
@@ -61,14 +62,18 @@ export class TopbarBall extends HTMLElement {
   }
 
   private pressStart(event: PointerEvent): void {
+    const rotated = isViewerRotated(this);
     const rect = this.getBoundingClientRect();
-    const parent = this.offsetParent?.getBoundingClientRect();
+    const parent = (this.offsetParent ?? this.parentElement)?.getBoundingClientRect();
+    const base = parent
+      ? clientToLocalPixels(rotated ? rect.right : rect.left, rect.top, parent, rotated)
+      : { x: rect.left, y: rect.top };
     this.drag = {
       id: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
-      baseLeft: parent ? rect.left - parent.left : rect.left,
-      baseTop: parent ? rect.top - parent.top : rect.top,
+      baseLeft: base.x,
+      baseTop: base.y,
       moved: false,
     };
     this.suppressClick = false;
@@ -79,13 +84,17 @@ export class TopbarBall extends HTMLElement {
   private pressMove(event: PointerEvent): void {
     const drag = this.drag;
     if (!drag || event.pointerId !== drag.id) return;
-    const dx = event.clientX - drag.startX;
-    const dy = event.clientY - drag.startY;
-    if (!drag.moved && Math.hypot(dx, dy) <= DRAG_SLOP_PX) return;
+    const screenDx = event.clientX - drag.startX;
+    const screenDy = event.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(screenDx, screenDy) <= DRAG_SLOP_PX) return;
     drag.moved = true;
-    const parent = this.offsetParent;
-    const maxLeft = (parent?.clientWidth ?? window.innerWidth) - this.offsetWidth - EDGE_MARGIN_PX;
-    const maxTop = (parent?.clientHeight ?? window.innerHeight) - this.offsetHeight - EDGE_MARGIN_PX;
+    const rotated = isViewerRotated(this);
+    const { x: dx, y: dy } = screenDeltaToLocal(screenDx, screenDy, rotated);
+    const parent = this.offsetParent ?? this.parentElement;
+    const viewW = parent?.clientWidth || (rotated ? window.innerHeight : window.innerWidth);
+    const viewH = parent?.clientHeight || (rotated ? window.innerWidth : window.innerHeight);
+    const maxLeft = viewW - this.offsetWidth - EDGE_MARGIN_PX;
+    const maxTop = viewH - this.offsetHeight - EDGE_MARGIN_PX;
     const left = Math.max(EDGE_MARGIN_PX, Math.min(maxLeft, drag.baseLeft + dx));
     const top = Math.max(EDGE_MARGIN_PX, Math.min(maxTop, drag.baseTop + dy));
     this.style.left = `${left}px`;
