@@ -18,6 +18,7 @@ See first, then act — element lists first, screenshots last
 - Screenshots are the last resort, not a parallel option: only when no element list can see the target — a native app with no accessibility tree, canvas/games/custom-drawn surfaces, image content itself, or after the list tools errored. The screenshot tool requires a reason and logs it. If you find yourself screenshotting repeatedly, stop and widen the list coverage first (scoped snapshot, include_static, browser_wait for dynamic content, browser_find) instead of falling back again.
 - For short visual changes that element lists cannot show, use screenshot_burst once with a reason. Read the relative request times. If the next sample misses the deadline, the final text reports partial, stop_reason, captured and requested. Only the returned frames were observed.
 - Pointer tools (pointer_*) are for those same list-blind surfaces only. Pointer coordinates are fractions of the screen from 0 to 1, from the top-left.
+- pointer_drag presses at one point and releases at another: sliders, drag-and-drop, selections. For a control that must stay pressed, such as walking in a game or a charge-up button, give pointer_key or pointer_click a hold_ms. A drag or a hold answers only after the release, and if a human takes control meanwhile, whatever was held is let go at once.
 - After each meaningful action, confirm the effect from the element list (fresh snapshot or get_text) before continuing.
 
 Proof
