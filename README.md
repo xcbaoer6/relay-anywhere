@@ -143,8 +143,10 @@ Once connected, your agent holds this set of tools:
   read the interface structure; `screenshot` looks at the screen itself.
 - **Act on elements** — `click`, `type_text`, `set_value`, `press_key`,
   `scroll`, `launch_app`, `close_app`, `focus_window`.
-- **Act by coordinates** — `pointer_click`, `pointer_move`, `pointer_type`,
-  `pointer_key`, `pointer_scroll`, for surfaces the interface tree can't see.
+- **Act by coordinates** — `pointer_click`, `pointer_move`, `pointer_drag`,
+  `pointer_type`, `pointer_key`, `pointer_scroll`, for surfaces the interface
+  tree can't see. A key or a mouse button can be held down (`hold_ms`) for
+  games and press-and-hold controls.
 - **Mind the rules** — `control_request` / `control_release` /
   `control_status` manage who holds the remote; `task_done` closes
   the job with a screenshot of the result attached.

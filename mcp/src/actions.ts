@@ -9,6 +9,7 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { mapError, textResult, type ToolDeps } from "./tools.js";
 import { MAX_TYPE_STDIN_BYTES } from "./adapters/agent-desktop.js";
+import { DEFAULT_DRAG_MS, MAX_HOLD_MS } from "./adapters/relay-session.js";
 
 const refArg = z.string().describe("Qualified ref from a snapshot, like @abc:e12");
 
@@ -114,21 +115,59 @@ export function registerActionTools(server: McpServer, deps: ToolDeps): void {
   );
 
   const frac = z.number().min(0).max(1).describe("Fraction of the screen, 0..1 from the top-left");
+  const mouseButton = z.enum(["left", "middle", "right"]).optional();
+  const buttonCode = (button?: "left" | "middle" | "right"): 1 | 2 | 3 =>
+    button === "right" ? 3 : button === "middle" ? 2 : 1;
+  const holdMs = (what: string) =>
+    z
+      .number()
+      .int()
+      .min(0)
+      .max(MAX_HOLD_MS)
+      .optional()
+      .describe(`Keep ${what} down this many milliseconds before releasing, at most ${MAX_HOLD_MS}. Omit for a normal ${what === "the button" ? "click" : "key press"}.`);
 
   server.registerTool(
     "pointer_click",
     {
       description:
-        "Click at fractional screen coordinates through the relay channel. Use only for targets the accessibility tree cannot see (canvas, games, custom-drawn surfaces). Requires control.",
+        "Click at fractional screen coordinates through the relay channel. Use only for targets the accessibility tree cannot see (canvas, games, custom-drawn surfaces). With hold_ms the button stays down first, for press-and-hold controls; the call returns after the release. Requires control.",
       inputSchema: {
         x: frac,
         y: frac,
-        button: z.enum(["left", "middle", "right"]).optional(),
+        button: mouseButton,
         double: z.boolean().optional(),
+        hold_ms: holdMs("the button"),
       },
     },
-    async ({ x, y, button, double }) =>
-      pointer(() => deps.relay.clickAt(x, y, button === "right" ? 3 : button === "middle" ? 2 : 1, double ?? false))(),
+    async ({ x, y, button, double, hold_ms }, { signal }) =>
+      pointer(() => deps.relay.clickAt(x, y, buttonCode(button), double ?? false, hold_ms ?? 0, signal))(),
+  );
+
+  server.registerTool(
+    "pointer_drag",
+    {
+      description:
+        "Drag through the relay channel: press a mouse button at one point, move to another with it held, and release there. For sliders, drag-and-drop, selections and other gestures on surfaces the accessibility tree cannot see. The call returns after the release. Requires control.",
+      inputSchema: {
+        from_x: frac,
+        from_y: frac,
+        to_x: frac,
+        to_y: frac,
+        button: mouseButton,
+        duration_ms: z
+          .number()
+          .int()
+          .min(0)
+          .max(MAX_HOLD_MS)
+          .optional()
+          .describe(`Milliseconds the pointer takes to travel, default ${DEFAULT_DRAG_MS}, at most ${MAX_HOLD_MS}. Slow it down when the target needs time to follow.`),
+      },
+    },
+    async ({ from_x, from_y, to_x, to_y, button, duration_ms }, { signal }) =>
+      pointer(() =>
+        deps.relay.dragTo(from_x, from_y, to_x, to_y, buttonCode(button), duration_ms ?? DEFAULT_DRAG_MS, signal),
+      )(),
   );
 
   server.registerTool(
@@ -166,10 +205,11 @@ export function registerActionTools(server: McpServer, deps: ToolDeps): void {
   server.registerTool(
     "pointer_key",
     {
-      description: "Send a key combo through the relay channel, e.g. \"ctrl+l\", \"Enter\", \"alt+F4\". Requires control.",
-      inputSchema: { combo: z.string() },
+      description:
+        "Send a key combo through the relay channel, e.g. \"ctrl+l\", \"Enter\", \"alt+F4\". With hold_ms the combo stays down first, like a key held on a keyboard (walking in a game, press-and-hold shortcuts); the call returns after the release. Requires control.",
+      inputSchema: { combo: z.string(), hold_ms: holdMs("the combo") },
     },
-    async ({ combo }) => pointer(() => deps.relay.keyCombo(combo))(),
+    async ({ combo, hold_ms }, { signal }) => pointer(() => deps.relay.keyCombo(combo, hold_ms ?? 0, signal))(),
   );
 
   server.registerTool(

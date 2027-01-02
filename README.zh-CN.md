@@ -115,8 +115,9 @@ agent 连上之后，手里是这一整套工具：
   读界面结构；`screenshot` 直接看屏幕本身。
 - **按元素动手**：`click`、`type_text`、`set_value`、`press_key`、
   `scroll`、`launch_app`、`close_app`、`focus_window`。
-- **按坐标动手**：`pointer_click`、`pointer_move`、`pointer_type`、
-  `pointer_key`、`pointer_scroll`，专治界面读不懂的表面。
+- **按坐标动手**：`pointer_click`、`pointer_move`、`pointer_drag`、
+  `pointer_type`、`pointer_key`、`pointer_scroll`，专治界面读不懂的表面。
+  按键和鼠标键都能按住不放（`hold_ms`），游戏里走路、蓄力按钮用得上。
 - **守规矩**：`control_request` / `control_release` /
   `control_status` 管遥控器归谁；`task_done` 收尾交活，
   自带一张结果截图。
